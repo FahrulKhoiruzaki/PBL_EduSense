@@ -9,6 +9,8 @@ import '../../../widgets/common_widgets.dart';
 import '../../../widgets/custom_button.dart';
 import '../../../widgets/custom_card.dart';
 import '../../../widgets/status_badge.dart';
+import '../navigation/app_router.dart';
+import 'face_enrollment_screen.dart';
 
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
@@ -77,6 +79,12 @@ class ProfileScreen extends ConsumerWidget {
                         : 'Pukul ${session.lateLimit}',
                     onTap: () => AppToast.show('Diatur oleh sekolah.'),
                   ),
+                  if (session.isWali)
+                    NavRow(
+                      title: 'Daftarkan wajah siswa',
+                      subtitle: 'Kelas ${ref.watch(selectedClassProvider)} · khusus wali kelas',
+                      onTap: () => pushPage(context, const FaceEnrollmentScreen()),
+                    ),
                   NavRow(
                     title: 'Persetujuan data wajah',
                     subtitle: 'Wajah hanya dipakai untuk identitas dan absensi',

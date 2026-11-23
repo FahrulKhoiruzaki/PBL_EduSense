@@ -85,6 +85,7 @@ def scan_face(
         embedding,
         model_version=embedder.model_version,
         threshold=settings.face_match_threshold,
+        min_margin=settings.face_min_margin,
     )
     if match is None:
         return not_recognized

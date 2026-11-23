@@ -1,0 +1,6 @@
+# Paket ML untuk FACE_EMBEDDER=facenet (opsional; tidak dibutuhkan mode mock).
+# Pasang torch versi CPU dulu:  pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+# facenet-pytorch dipasang tanpa dependensi karena pin versinya lama (sama seperti notebook 03).
+numpy
+pillow
+# pip install --no-deps facenet-pytorch

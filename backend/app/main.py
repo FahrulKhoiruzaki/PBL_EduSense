@@ -15,7 +15,7 @@ from app.core.config import Settings, get_settings
 from app.core.database import build_engine, build_session_factory
 from app.core.errors import AppError
 from app.services.media_service import MEDIA_URL_PREFIX
-from app.services.ml_service import FaceEmbedder, MockFaceEmbedder
+from app.services.ml_service import FaceEmbedder, build_embedder
 
 API_PREFIX = "/api/v1"
 
@@ -59,7 +59,7 @@ def create_app(
     app.state.settings = settings
     app.state.session_factory = build_session_factory(engine)
     app.state.clock = lambda: datetime.now(settings.tzinfo)
-    app.state.embedder = embedder or MockFaceEmbedder()
+    app.state.embedder = embedder or build_embedder(settings.face_embedder)
 
     app.add_middleware(
         CORSMiddleware,

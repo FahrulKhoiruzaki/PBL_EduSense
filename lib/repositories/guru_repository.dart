@@ -32,6 +32,16 @@ class GradeInput {
   final String note;
 }
 
+/// Jumlah foto wajah yang sudah terdaftar untuk satu siswa dan batas maksimumnya.
+class FaceEnrollment {
+  const FaceEnrollment({required this.photoCount, required this.maxPhotos});
+
+  final int photoCount;
+  final int maxPhotos;
+
+  bool get isFull => photoCount >= maxPhotos;
+}
+
 abstract interface class GuruRepository {
   Future<List<ClassInfo>> fetchClassSummaries();
 
@@ -68,6 +78,21 @@ abstract interface class GuruRepository {
     required Uint8List image,
   });
 
+  /// Hanya wali kelas. Mendaftarkan satu foto wajah; mengembalikan jumlah foto terbaru.
+  Future<FaceEnrollment> enrollFace({
+    required String classCode,
+    required int studentId,
+    required Uint8List image,
+  });
+
+  Future<FaceEnrollment> fetchFaceEnrollment({
+    required String classCode,
+    required int studentId,
+  });
+
+  /// Menghapus seluruh wajah terdaftar siswa ini (untuk mendaftar ulang).
+  Future<void> resetFace({required String classCode, required int studentId});
+
   Future<void> finishAttendance(String classCode);
 
   Future<void> createGrade(String classCode, GradeInput input);
@@ -91,6 +116,7 @@ abstract final class GuruPaths {
   static String attendance(String code, int studentId) =>
       '/guru/classes/$code/attendance/$studentId';
   static String faceScan(String code) => '/guru/classes/$code/attendance/face';
+  static String studentFace(String code, int id) => '/guru/classes/$code/students/$id/face';
   static String finishAttendance(String code) => '/guru/classes/$code/attendance/finish';
   static String createGrade(String code) => '/guru/classes/$code/grades';
   static String grade(int id) => '/guru/grades/$id';
@@ -234,6 +260,42 @@ class ApiGuruRepository implements GuruRepository {
       'kelas_lain' => const FaceOtherClass(),
       _ => const FaceNotRecognized(),
     };
+  }
+
+  @override
+  Future<FaceEnrollment> enrollFace({
+    required String classCode,
+    required int studentId,
+    required Uint8List image,
+  }) async {
+    final json = await _api.postObject(
+      GuruPaths.studentFace(classCode, studentId),
+      body: FormData.fromMap({
+        'foto': MultipartFile.fromBytes(image, filename: 'wajah.jpg'),
+      }),
+    );
+    final status = await fetchFaceEnrollment(classCode: classCode, studentId: studentId);
+    return FaceEnrollment(
+      photoCount: (json['jumlah_foto'] as num).toInt(),
+      maxPhotos: status.maxPhotos,
+    );
+  }
+
+  @override
+  Future<FaceEnrollment> fetchFaceEnrollment({
+    required String classCode,
+    required int studentId,
+  }) async {
+    final json = await _api.getObject(GuruPaths.studentFace(classCode, studentId));
+    return FaceEnrollment(
+      photoCount: (json['jumlah_foto'] as num).toInt(),
+      maxPhotos: (json['maksimum'] as num).toInt(),
+    );
+  }
+
+  @override
+  Future<void> resetFace({required String classCode, required int studentId}) async {
+    await _api.delete(GuruPaths.studentFace(classCode, studentId));
   }
 
   @override

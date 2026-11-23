@@ -1062,6 +1062,39 @@ class FakeGuruRepository implements GuruRepository {
     return faceResult;
   }
 
+  final enrolledFaces = <(String, int, Uint8List)>[];
+  final faceResets = <(String, int)>[];
+  Object? enrollError;
+  int faceMax = 5;
+
+  @override
+  Future<FaceEnrollment> enrollFace({
+    required String classCode,
+    required int studentId,
+    required Uint8List image,
+  }) async {
+    final error = enrollError;
+    if (error != null) throw error;
+    enrolledFaces.add((classCode, studentId, image));
+    return fetchFaceEnrollment(classCode: classCode, studentId: studentId);
+  }
+
+  @override
+  Future<FaceEnrollment> fetchFaceEnrollment({
+    required String classCode,
+    required int studentId,
+  }) async =>
+      FaceEnrollment(
+        photoCount: enrolledFaces.where((e) => e.$1 == classCode && e.$2 == studentId).length,
+        maxPhotos: faceMax,
+      );
+
+  @override
+  Future<void> resetFace({required String classCode, required int studentId}) async {
+    faceResets.add((classCode, studentId));
+    enrolledFaces.removeWhere((e) => e.$1 == classCode && e.$2 == studentId);
+  }
+
   @override
   Future<void> finishAttendance(String classCode) async {}
 
