@@ -70,24 +70,6 @@ class NativeRoleSelectionScreen extends StatelessWidget {
                           description: 'Kelola data sekolah, akun, dan konfigurasi sistem.',
                           webRole: WebRole.admin,
                         ),
-                        const SizedBox(height: 20),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(Icons.lock_outline, size: 12, color: c.st),
-                            const SizedBox(width: 6),
-                            Flexible(
-                              child: Text(
-                                'Akses Orang Tua tersedia melalui Website Sekolah.',
-                                textAlign: TextAlign.center,
-                                style: context.styleCaption.copyWith(
-                                  fontSize: 11,
-                                  height: 1.5,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
                       ],
                     ),
                   ),

@@ -16,6 +16,7 @@ class WebRoleSelectionScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final narrow = isNarrow(context);
+    final c = context.colors;
     return Scaffold(
       body: SafeArea(
         child: SingleChildScrollView(
@@ -50,15 +51,37 @@ class WebRoleSelectionScreen extends StatelessWidget {
                         ),
                         SizedBox(height: narrow ? 28 : 36),
                         _RoleGrid(),
-                        const SizedBox(height: 28),
-                        TextButton.icon(
-                          onPressed: () => Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) => const WebsiteMainLayout(),
+                        // Tautan publik dipisah dari pilihan role agar tidak
+                        // terbaca sebagai salah satu aplikasi.
+                        const SizedBox(height: 26),
+                        Divider(height: 1, thickness: 1, color: c.mi.withValues(alpha: 0.55)),
+                        const SizedBox(height: 14),
+                        Center(
+                          child: TextButton.icon(
+                            onPressed: () => Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => const WebsiteMainLayout(),
+                              ),
+                            ),
+                            style: TextButton.styleFrom(
+                              foregroundColor: c.sl,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 10,
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                            ),
+                            icon: const Icon(Icons.public_outlined, size: 16),
+                            label: Text(
+                              'Website Sekolah',
+                              style: context.webSmallMuted.copyWith(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w500,
+                              ),
                             ),
                           ),
-                          icon: const Icon(Icons.public_outlined, size: 18),
-                          label: const Text('Website Sekolah'),
                         ),
                       ],
                     ),
@@ -81,6 +104,11 @@ class _RoleGrid extends StatelessWidget {
     return ResponsiveGrid(
       minItemWidth: 250,
       gap: 14,
+      // Kartu role berisi teks yang bisa wrap. equalHeight (IntrinsicHeight)
+      // mengukur tinggi sebelum font Inter selesai dimuat, sehingga tinggi
+      // yang dikunci lebih kecil dari kebutuhan sebenarnya dan kolom kartu
+      // overflow. Sama seperti grid kartu teks lain di project ini.
+      equalHeight: false,
       children: const [
         _RoleCard(
           icon: Icons.menu_book_outlined,
