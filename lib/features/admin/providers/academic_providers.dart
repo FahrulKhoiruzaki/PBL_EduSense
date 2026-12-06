@@ -141,3 +141,35 @@ final adminClassificationProvider =
       .watch(academicAdminRepositoryProvider)
       .fetchClassification(periodId: periodId, classCode: classCode);
 });
+
+/// Laporan nilai admin (revisi final): kelas dan siswa dipilih admin, semua mapel
+/// (dibatasi backend oleh otorisasi admin, bukan penugasan guru).
+
+/// Kelas yang dipilih di layar laporan admin; null = belum memilih.
+final reportClassFilterProvider =
+    NotifierProvider<ValueState<String?>, String?>(() => ValueState<String?>(null));
+
+/// Siswa yang dipilih di layar laporan admin; null = belum memilih (hanya grafik kelas).
+final reportStudentFilterProvider =
+    NotifierProvider<ValueState<int?>, int?>(() => ValueState<int?>(null));
+
+final adminClassReportProvider = FutureProvider.autoDispose.family<ClassReport, String>(
+  (ref, classCode) => ref.watch(academicAdminRepositoryProvider).fetchClassReport(
+        classCode,
+        periodId: ref.watch(effectivePeriodIdProvider),
+      ),
+);
+
+final adminClassHistoryProvider = FutureProvider.autoDispose.family<ClassHistory, String>(
+  (ref, classCode) => ref.watch(academicAdminRepositoryProvider).fetchClassHistory(classCode),
+);
+
+final adminStudentReportProvider =
+    FutureProvider.autoDispose.family<StudentReport, (String, int)>((ref, key) {
+  final (classCode, studentId) = key;
+  return ref.watch(academicAdminRepositoryProvider).fetchStudentReport(
+        classCode,
+        studentId,
+        periodId: ref.watch(effectivePeriodIdProvider),
+      );
+});

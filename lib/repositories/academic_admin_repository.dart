@@ -48,6 +48,15 @@ abstract interface class AcademicAdminRepository {
   Future<(int, int)> copyComponents({required int fromPeriodId, required int toPeriodId});
 
   Future<ClassificationSummary> fetchClassification({int? periodId, String? classCode});
+
+  /// Rekap nilai kelas untuk admin: semua mapel, tanpa batasan penugasan guru.
+  Future<ClassReport> fetchClassReport(String classCode, {int? periodId});
+
+  /// Riwayat rata-rata nilai kelas per periode (semua mapel) untuk admin.
+  Future<ClassHistory> fetchClassHistory(String classCode);
+
+  /// Rapor satu siswa (semua mapel, tanpa batasan) untuk admin.
+  Future<StudentReport> fetchStudentReport(String classCode, int studentId, {int? periodId});
 }
 
 class PeriodInput {
@@ -86,6 +95,9 @@ abstract final class AcademicAdminPaths {
   static String component(int id) => '$components/$id';
   static String componentActive(int id) => '$components/$id/active';
   static const classification = '$_base/classification';
+  static String classReport(String code) => '$_base/classes/$code/report';
+  static String classReportHistory(String code) => '${classReport(code)}/history';
+  static String studentReport(String code, int id) => '$_base/classes/$code/students/$id/report';
 }
 
 class ApiAcademicAdminRepository implements AcademicAdminRepository {
@@ -189,6 +201,24 @@ class ApiAcademicAdminRepository implements AcademicAdminRepository {
           'periode_id': ?periodId,
           'kelas': ?classCode,
         },
+      ));
+
+  @override
+  Future<ClassReport> fetchClassReport(String classCode, {int? periodId}) async =>
+      ClassReport.fromJson(await _api.getObject(
+        AcademicAdminPaths.classReport(classCode),
+        query: {'periode_id': ?periodId},
+      ));
+
+  @override
+  Future<ClassHistory> fetchClassHistory(String classCode) async =>
+      ClassHistory.fromJson(await _api.getObject(AcademicAdminPaths.classReportHistory(classCode)));
+
+  @override
+  Future<StudentReport> fetchStudentReport(String classCode, int studentId, {int? periodId}) async =>
+      StudentReport.fromJson(await _api.getObject(
+        AcademicAdminPaths.studentReport(classCode, studentId),
+        query: {'periode_id': ?periodId},
       ));
 }
 

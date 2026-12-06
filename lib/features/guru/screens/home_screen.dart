@@ -162,27 +162,6 @@ class _HomeContent extends ConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Kick('Perkembangan kelas'),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: _TrendBlock(
-                      label: 'Rata-rata Literasi',
-                      value: ref.watch(averageProvider(SubjectCategory.literasi)),
-                      series: data.literasiTrend,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: _TrendBlock(
-                      label: 'Rata-rata Numerasi',
-                      value: ref.watch(averageProvider(SubjectCategory.numerasi)),
-                      series: data.numerasiTrend,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 14),
               DistributionBar(distribution),
               const SizedBox(height: 12),
               CustomButton(
@@ -263,8 +242,6 @@ class _HomeContent extends ConsumerWidget {
               const Kick('Perkembangan minggu ini'),
               for (final (label, series) in [
                 ('Kehadiran', data.attendanceTrend),
-                ('Literasi', data.literasiTrend),
-                ('Numerasi', data.numerasiTrend),
               ])
                 if (series.isNotEmpty)
                 Row(
@@ -286,26 +263,6 @@ class _HomeContent extends ConsumerWidget {
             ],
           ),
         ),
-      ],
-    );
-  }
-}
-
-class _TrendBlock extends StatelessWidget {
-  const _TrendBlock({required this.label, required this.value, required this.series});
-
-  final String label;
-  final int value;
-  final List<int> series;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(label, style: context.styleCaption),
-        Text('$value', style: context.styleNum),
-        Sparkline(series, height: 36),
       ],
     );
   }

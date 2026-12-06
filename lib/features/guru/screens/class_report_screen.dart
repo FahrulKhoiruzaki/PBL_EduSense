@@ -12,8 +12,10 @@ import '../../../widgets/custom_card.dart';
 
 /// Rekap nilai akhir dan status kelengkapan semua siswa x semua mapel kelas pada periode terpilih.
 ///
-/// Wali kelas melihat seluruh mapel kelasnya (hanya lihat, tanpa hak input). Guru mapel hanya
-/// melihat mapel yang ditugaskan kepadanya. Pembatasan dilakukan backend.
+/// Wali kelas melihat seluruh mapel kelasnya (hanya lihat, tanpa hak input) beserta grafik
+/// riwayat rata-rata kelas. Guru mapel hanya melihat mapel yang ditugaskan pada periode aktif
+/// (tanpa pemilih periode — revisi final: tidak ada filter Semester Lalu/Riwayat/Semua Semester
+/// di halaman kelas guru mapel). Pembatasan tetap dilakukan backend.
 class ClassReportScreen extends ConsumerWidget {
   const ClassReportScreen({super.key});
 
@@ -25,13 +27,21 @@ class ClassReportScreen extends ConsumerWidget {
       title: 'Rekap Semua Mapel',
       banner: ref.watch(waliBannerProvider),
       children: [
-        const PeriodSelector(),
+        // Guru mapel: hanya periode aktif, tanpa pemilih periode (§ spesifikasi revisi).
+        if (isWali) const PeriodSelector(),
         ref.watch(classReportProvider(cls)).when(
               loading: () => const LoadingList(count: 3),
               error: (e, _) =>
                   ErrorRetry(error: e, onRetry: () => ref.invalidate(classReportProvider(cls))),
               data: (report) => _ReportBody(report: report, classCode: cls, isWali: isWali),
             ),
+        if (isWali)
+          ref.watch(classHistoryProvider(cls)).when(
+                loading: () => const LoadingList(count: 1, height: 200),
+                error: (e, _) =>
+                    ErrorRetry(error: e, onRetry: () => ref.invalidate(classHistoryProvider(cls))),
+                data: classHistoryPanel,
+              ),
       ],
     );
   }

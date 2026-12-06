@@ -17,6 +17,9 @@ import 'history_screen.dart';
 
 /// Detail akademik siswa. Semua angka berasal dari rapor backend pada periode terpilih; wali
 /// kelas melihat seluruh mapel, guru mapel hanya mapel yang diampu (dibatasi backend).
+///
+/// Grafik perkembangan memakai [StudentDevelopmentSection] (riwayat sudah dibatasi server
+/// sesuai peran).
 class StudentDetailScreen extends ConsumerWidget {
   const StudentDetailScreen({super.key, required this.studentIndex});
 
@@ -58,13 +61,24 @@ class StudentDetailScreen extends ConsumerWidget {
               loading: () => const LoadingList(count: 3),
               error: (e, _) =>
                   ErrorRetry(error: e, onRetry: () => ref.invalidate(studentReportProvider(key))),
-              data: (report) => StudentReportView(
-                report: report,
-                subjectsTitle:
-                    isWali ? 'Nilai seluruh mata pelajaran' : 'Nilai mata pelajaran yang Anda ampu',
-                noSubjectsMessage: isWali
-                    ? 'Belum ada mata pelajaran yang berlaku pada periode ini.'
-                    : 'Anda belum ditugaskan mengajar mata pelajaran di kelas ini.',
+              data: (report) => Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  StudentReportView(
+                    report: report,
+                    subjectsTitle:
+                        isWali ? 'Nilai seluruh mata pelajaran' : 'Nilai mata pelajaran yang Anda ampu',
+                    noSubjectsMessage: isWali
+                        ? 'Belum ada mata pelajaran yang berlaku pada periode ini.'
+                        : 'Anda belum ditugaskan mengajar mata pelajaran di kelas ini.',
+                    // Grafik khusus Literasi/Numerasi dipertahankan hanya di portal orang tua.
+                    showCategoryScores: false,
+                  ),
+                  // Grafik perkembangan akademik siswa (revisi final): riwayat sudah dibatasi
+                  // server sesuai peran — wali kelas semua mapel sejak data tersedia; guru mapel
+                  // hanya sejak semester pertama ia mencatat nilai siswa itu.
+                  StudentDevelopmentSection(report: report),
+                ],
               ),
             ),
         Row(

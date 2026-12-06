@@ -283,6 +283,14 @@ void main() {
 
     await tester.tap(find.byTooltip('Buka menu'));
     await tester.pumpAndSettle();
+    // Drawer memiliki tombol tutup eksplisit dan bisa ditutup tanpa memilih
+    // menu apa pun (Revisi 1: navigasi admin mobile).
+    expect(find.byTooltip('Tutup menu'), findsOneWidget);
+    await tester.tap(find.byTooltip('Tutup menu'));
+    await tester.pumpAndSettle();
+    expect(find.text('Keluar'), findsNothing);
+    await tester.tap(find.byTooltip('Buka menu'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Keluar'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Keluar').last);
@@ -293,6 +301,37 @@ void main() {
     expect(web.logoutCalls, 1);
     expect(find.byType(NativeRoleSelectionScreen), findsOneWidget);
     expect(find.byType(AdminMainLayout), findsNothing);
+    expect(errors, isEmpty);
+  });
+
+  testWidgets('admin on wide screens gets full-width layout in the native entry', (tester) async {
+    // Revisi 1: batas 430px aplikasi guru tidak berlaku untuk panel admin,
+    // sehingga mode desktop (sidebar tetap) dapat tercapai.
+    await prepareFonts();
+    tester.view.physicalSize = const Size(1400, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(_app(
+      auth: FakeAuthRepository(),
+      web: _FakeWebAuthRepository(),
+    ));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Admin'));
+    await tester.pumpAndSettle();
+    final fields = find.byType(TextField);
+    await tester.enterText(fields.at(0), 'admin@contoh.id');
+    await tester.enterText(fields.at(1), 'Admin12345');
+    await tester.tap(find.widgetWithText(CustomButton, 'Masuk'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AdminMainLayout), findsOneWidget);
+
+    // Sidebar tetap (mode desktop) tampil tanpa drawer; tombol menu mobile tidak ada.
+    expect(find.text('Kelola Website'), findsOneWidget);
+    expect(find.byTooltip('Buka menu'), findsNothing);
+    // Tombol tutup hanya ada di dalam drawer, bukan di sidebar desktop.
+    expect(find.byTooltip('Tutup menu'), findsNothing);
     expect(errors, isEmpty);
   });
 }

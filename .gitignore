@@ -49,3 +49,17 @@ app.*.map.json
 
 # Folder kerja Fanani (jangan di-push)
 /Fanani/
+
+# Data pribadi siswa & artefak lokal (jangan di-push)
+# Workbook rekap nilai memuat nama asli + nilai siswa (data pribadi anak),
+# dipakai sebagai sumber impor oleh backend/scripts/import_rekap_nilai.py.
+/Rekap_Nilai_6A_6B_6C.xlsx
+/Rekap*.xlsx
+# Backup / dump database lokal (hasil pg_dump sebelum pengisian data demo).
+*.dump
+/sdn02_*.sql
+*_pre_import*.sql
+/backups/
+# Kredensial akun demo dan catatan impor lokal.
+demo_accounts.txt
+*credentials*.txt
