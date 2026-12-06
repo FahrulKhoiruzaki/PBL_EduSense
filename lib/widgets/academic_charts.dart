@@ -153,3 +153,97 @@ Widget subjectComparisonPanel(ClassReport report) {
     emptyMessage: 'Belum ada mata pelajaran dengan nilai akhir lengkap pada periode ini.',
   );
 }
+
+/// Grafik riwayat rata-rata kelas: satu titik per periode, hanya periode dengan rata-rata
+/// (null ≠ 0 — periode tanpa nilai lengkap dilewati, bukan digambar di nol).
+Widget classHistoryPanel(ClassHistory history) {
+  final withAverage = [
+    for (final p in history.periods)
+      if (p.average != null) p,
+  ];
+  final missing = [
+    for (final p in history.periods)
+      if (p.average == null) p.period.label,
+  ];
+  return ChartPanel(
+    title: 'Perkembangan rata-rata nilai kelas',
+    description:
+        'Rata-rata nilai akhir kelas (rata-rata dari rata-rata per mapel) pada setiap periode '
+        'akademik, terlama dulu. Sumbu X = periode, sumbu Y = nilai 0–100.'
+        '${missing.isEmpty ? '' : ' Periode tanpa nilai lengkap: ${missing.join(', ')}.'}',
+    points: [
+      for (final p in withAverage)
+        ChartPoint(
+          label: '${p.period.semesterLabel} ${_shortYear(p.period.academicYear)}',
+          detail: p.period.label,
+          value: p.average!,
+          date: p.period.start,
+        ),
+    ],
+    xTitle: 'Periode akademik',
+    yTitle: 'Rata-rata nilai kelas',
+    tone: ChartTone.subject,
+    emptyMessage: 'Belum ada periode dengan nilai akhir lengkap di kelas ini.',
+  );
+}
+
+/// Grafik perkembangan nilai satu siswa: satu titik per periode (riwayat), tanpa rata-rata
+/// antarperiode. Periode tanpa nilai akhir mapel itu dilewati (null ≠ 0).
+Widget studentSubjectHistoryPanel(String subjectName, List<ReportHistoryPeriod> history) {
+  final points = <ChartPoint>[];
+  for (final h in history) {
+    for (final s in h.subjects) {
+      if (s.name == subjectName && s.finalScore != null) {
+        points.add(ChartPoint(
+          label: '${h.period.semesterLabel} ${_shortYear(h.period.academicYear)}',
+          detail: h.period.label,
+          value: s.finalScore!,
+          date: h.period.start,
+        ));
+      }
+    }
+  }
+  return ChartPanel(
+    title: 'Perkembangan nilai $subjectName',
+    description:
+        'Nilai akhir $subjectName siswa ini pada setiap periode akademik (riwayat, satu titik '
+        'per periode — tanpa rata-rata antarperiode). Sumbu X = periode, sumbu Y = nilai 0–100.',
+    points: points,
+    xTitle: 'Periode akademik',
+    yTitle: 'Nilai akhir',
+    tone: ChartTone.subject,
+    emptyMessage: 'Belum ada nilai akhir $subjectName pada riwayat yang dapat Anda akses.',
+  );
+}
+
+/// Grafik perkembangan keseluruhan satu siswa: rata-rata nilai akhir lengkap per periode.
+Widget studentOverallHistoryPanel(List<ReportHistoryPeriod> history) {
+  final points = <ChartPoint>[];
+  for (final h in history) {
+    final scores = [
+      for (final s in h.subjects)
+        if (s.finalScore != null) s.finalScore!,
+    ];
+    if (scores.isEmpty) continue;
+    final avg = scores.fold(0.0, (a, b) => a + b) / scores.length;
+    points.add(ChartPoint(
+      label: '${h.period.semesterLabel} ${_shortYear(h.period.academicYear)}',
+      detail: h.period.label,
+      value: avg,
+      date: h.period.start,
+      count: scores.length,
+    ));
+  }
+  return ChartPanel(
+    title: 'Perkembangan nilai siswa',
+    description:
+        'Rata-rata nilai akhir mapel yang berstatus lengkap pada setiap periode akademik '
+        '(riwayat). Sumbu X = periode, sumbu Y = nilai 0–100.',
+    points: points,
+    xTitle: 'Periode akademik',
+    yTitle: 'Rata-rata nilai akhir',
+    tone: ChartTone.subject,
+    countLabel: 'mapel lengkap',
+    emptyMessage: 'Belum ada periode dengan nilai akhir lengkap pada riwayat siswa ini.',
+  );
+}

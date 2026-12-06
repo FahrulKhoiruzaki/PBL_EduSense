@@ -350,6 +350,25 @@ class RiwayatPeriodeOut(BaseModel):
     mapel: list[RiwayatMapelOut]
 
 
+class RiwayatMapelKelasOut(BaseModel):
+    mapel_id: int
+    nama: str
+    # Rata-rata nilai akhir siswa berstatus lengkap; None bila belum ada.
+    rata_rata: float | None
+
+
+class RiwayatKelasPeriodeOut(BaseModel):
+    periode: PeriodeOut
+    # Rata-rata dari rata-rata per mapel pada periode ini; None bila belum ada nilai lengkap.
+    rata_rata: float | None
+    mapel: list[RiwayatMapelKelasOut]
+
+
+class RiwayatKelasOut(BaseModel):
+    """Riwayat rata-rata nilai kelas per periode, terlama dulu (untuk grafik kelas)."""
+    riwayat: list[RiwayatKelasPeriodeOut]
+
+
 class KehadiranRingkasOut(BaseModel):
     # Catatan absensi siswa pada periode rapor (tanpa periode: semua catatan).
     total: int

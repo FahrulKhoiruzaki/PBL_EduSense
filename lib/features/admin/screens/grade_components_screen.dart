@@ -180,10 +180,14 @@ String _weightSummary(List<AdminComponent> group) {
   final weighted = active.where((c) => c.weight != null).toList();
   if (weighted.isEmpty) return 'Tanpa bobot: nilai akhir = rata-rata komponen yang dinilai.';
   final total = weighted.fold<double>(0, (sum, c) => sum + c.weight!);
-  final note = weighted.length < active.length
-      ? ' Ada komponen aktif tanpa bobot, sehingga nilai akhir memakai rata-rata biasa.'
-      : '';
-  return 'Total bobot komponen aktif: ${formatScore(total)} (maksimal 100).$note';
+  final notes = <String>[];
+  if (weighted.length < active.length) {
+    notes.add('Ada komponen aktif tanpa bobot, sehingga nilai akhir memakai rata-rata biasa.');
+  } else if (total != 100) {
+    notes.add('Umumnya total bobot berjumlah 100 agar proporsional.');
+  }
+  final note = notes.isEmpty ? '' : ' ${notes.join(' ')}';
+  return 'Total bobot komponen aktif: ${formatScore(total)} dari 100.$note';
 }
 
 Future<void> _openForm(
@@ -249,6 +253,8 @@ Future<void> _openForm(
     ],
     onSubmit: (v) async {
       final weight = parseScore(v.text('bobot'), field: 'bobot', optional: true);
+      // parseScore menolak angka di luar 0–100; angka 0 sendiri ditolak di sini
+      // karena bobot harus berarti (> 0).
       if (weight != null && weight <= 0) {
         throw AcademicFormError('bobot', 'Bobot harus lebih dari 0.');
       }

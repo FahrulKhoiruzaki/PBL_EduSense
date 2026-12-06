@@ -37,7 +37,7 @@ class _NeedAttentionScreenState extends ConsumerState<NeedAttentionScreen> {
 
     String subtitle(Student s) => switch (_tab) {
           0 => s.status.label,
-          1 => s.name == 'Dimas Arya' ? 'Numerasi turun 12 poin' : 'Literasi turun 8 poin',
+          1 => 'Nilai komponen turun dibanding penilaian sebelumnya',
           _ => 'Perlu pendampingan',
         };
 

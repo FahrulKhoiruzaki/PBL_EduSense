@@ -703,6 +703,64 @@ class ClassReport {
   final String? note;
 }
 
+/// Rata-rata satu mapel untuk satu periode pada riwayat kelas (backend `RiwayatMapelKelasOut`).
+@immutable
+class ClassHistorySubject {
+  const ClassHistorySubject({
+    required this.id,
+    required this.name,
+    required this.average,
+  });
+
+  factory ClassHistorySubject.fromJson(Map<String, dynamic> json) => ClassHistorySubject(
+        id: (json['mapel_id'] as num).toInt(),
+        name: json['nama'] as String,
+        average: _double(json['rata_rata']),
+      );
+
+  final int id;
+  final String name;
+
+  /// Rata-rata nilai akhir siswa berstatus lengkap; null bila belum ada (bukan nol).
+  final double? average;
+}
+
+/// Rata-rata kelas untuk satu periode (backend `RiwayatKelasPeriodeOut`).
+@immutable
+class ClassHistoryPeriod {
+  const ClassHistoryPeriod({required this.period, required this.average, required this.subjects});
+
+  factory ClassHistoryPeriod.fromJson(Map<String, dynamic> json) => ClassHistoryPeriod(
+        period: AcademicPeriod.fromJson(json['periode'] as Map<String, dynamic>),
+        average: _double(json['rata_rata']),
+        subjects: [
+          for (final m in json['mapel'] as List<dynamic>? ?? const [])
+            ClassHistorySubject.fromJson(m as Map<String, dynamic>),
+        ],
+      );
+
+  final AcademicPeriod period;
+
+  /// Rata-rata dari rata-rata per mapel; null bila belum ada nilai lengkap (bukan nol).
+  final double? average;
+  final List<ClassHistorySubject> subjects;
+}
+
+/// Riwayat rata-rata nilai kelas per periode, terlama dulu (backend `RiwayatKelasOut`).
+@immutable
+class ClassHistory {
+  const ClassHistory({required this.periods});
+
+  factory ClassHistory.fromJson(Map<String, dynamic> json) => ClassHistory(
+        periods: [
+          for (final r in json['riwayat'] as List<dynamic>? ?? const [])
+            ClassHistoryPeriod.fromJson(r as Map<String, dynamic>),
+        ],
+      );
+
+  final List<ClassHistoryPeriod> periods;
+}
+
 @immutable
 class ReportComponent {
   const ReportComponent({required this.component, required this.value, required this.count});

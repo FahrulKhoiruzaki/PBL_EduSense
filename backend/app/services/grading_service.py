@@ -24,6 +24,7 @@ Semua pembulatan dua desimal (ROUND_HALF_UP) agar sama dengan kolom numeric(5,2)
 from collections import defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass
+from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 
 from sqlalchemy import delete, func, select
@@ -63,6 +64,9 @@ from app.schemas.academic import (
     RekapSiswaOut,
     RingkasanRaporOut,
     RiwayatMapelOut,
+    RiwayatKelasOut,
+    RiwayatKelasPeriodeOut,
+    RiwayatMapelKelasOut,
     RiwayatPeriodeOut,
     SiswaRaporKelasOut,
     SiswaRaporOut,
@@ -597,11 +601,15 @@ def attendance_summary(db: Session, siswa_id: int, periode: PeriodeAkademik | No
 
 
 def student_report(
-    db: Session, siswa: Siswa, periode: PeriodeAkademik | None, only: set[int] | None = None
+    db: Session,
+    siswa: Siswa,
+    periode: PeriodeAkademik | None,
+    only: set[int] | None = None,
+    earliest: date | None = None,
 ) -> RaporOut:
     level = periods.class_level(siswa.kelas)
     info = SiswaRaporOut(id=siswa.id, nama=siswa.nama, nis=siswa.nis, kelas=siswa.kelas.nama_kelas)
-    history = _report_history(db, siswa, level, only)
+    history = _report_history(db, siswa, level, only, earliest)
     attendance = attendance_summary(db, siswa.id, periode)
     trends = trend_points(db, [siswa.id], REPORT_TREND_POINTS, periode)
     if periode is None:
@@ -673,9 +681,13 @@ def _report_summary(rows: list[MapelRaporOut]) -> RingkasanRaporOut:
 
 
 def _report_history(
-    db: Session, siswa: Siswa, level: int, only: set[int] | None
+    db: Session, siswa: Siswa, level: int, only: set[int] | None, earliest: date | None = None
 ) -> list[RiwayatPeriodeOut]:
-    """Setiap periode yang punya nilai siswa (berkomponen), terlama dulu."""
+    """Setiap periode yang punya nilai siswa (berkomponen), terlama dulu.
+
+    `earliest` (batas tanggal mulai) menyembunyikan periode sebelum tanggal itu; None berarti
+    tanpa batas. Untuk periode tanpa data, titik tidak dibuat sama sekali (bukan nol).
+    """
     period_ids = set(
         db.scalars(
             select(Nilai.periode_id).where(Nilai.siswa_id == siswa.id, Nilai.komponen_id.is_not(None)).distinct()
@@ -692,6 +704,8 @@ def _report_history(
     for periode in sorted(
         (p for p in periods.ordered_periods(db) if p.id in period_ids), key=lambda p: p.tanggal_mulai
     ):
+        if earliest is not None and periode.tanggal_mulai < earliest:
+            continue
         components = period_components(db, periode)
         own = _plain(component_averages(db, periode, [siswa.id]).get(siswa.id, {}))
         graded = {mapel_id for mapel_id, ks in components.items() if any(k.id in own for k in ks)}
@@ -768,3 +782,40 @@ def class_report(
         ],
         catatan=NO_RULE_NOTE if get_rule(db, periode) is None else None,
     )
+
+
+def class_history(
+    db: Session, kelas: Kelas, only: set[int] | None = None
+) -> RiwayatKelasOut:
+    """Rata-rata nilai akhir kelas per periode (terlama dulu), untuk grafik kelas.
+
+    Hanya periode yang memiliki nilai (berkomponen) di kelas itu. Rata-rata per periode dihitung
+    dari rata-rata per mapel (mapel tanpa nilai lengkap tidak ikut), bukan mencampur semua siswa;
+    periode tanpa nilai lengkap menghasilkan rata-rata None (bukan nol).
+    """
+    student_ids = [row for row in db.scalars(select(Siswa.id).where(Siswa.kelas_id == kelas.id))]
+    period_ids = set(
+        db.scalars(
+            select(Nilai.periode_id)
+            .where(Nilai.siswa_id.in_(student_ids), Nilai.komponen_id.is_not(None))
+            .distinct()
+        )
+    )
+    rows = []
+    for periode in sorted(
+        (p for p in periods.ordered_periods(db) if p.id in period_ids), key=lambda p: p.tanggal_mulai
+    ):
+        report = class_report(db, kelas, periode, only)
+        subject_rows = [
+            RiwayatMapelKelasOut(mapel_id=m.id, nama=m.nama, rata_rata=m.rata_rata)
+            for m in report.mapel
+        ]
+        averages = [Decimal(str(m.rata_rata)) for m in report.mapel if m.rata_rata is not None]
+        rows.append(
+            RiwayatKelasPeriodeOut(
+                periode=periods.period_out(periode),
+                rata_rata=_mean(averages),
+                mapel=subject_rows,
+            )
+        )
+    return RiwayatKelasOut(riwayat=rows)

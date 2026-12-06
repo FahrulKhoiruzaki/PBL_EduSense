@@ -13,6 +13,7 @@ import '../data/admin_models.dart';
 import '../providers/admin_providers.dart';
 import '../widgets/admin_dialogs.dart';
 import 'academic_periods_screen.dart';
+import 'academic_reports_screen.dart';
 import 'account_management_screen.dart';
 import 'activity_log_screen.dart';
 import 'admin_dashboard_screen.dart';
@@ -61,6 +62,8 @@ class AdminMainLayout extends ConsumerWidget {
 
         Widget sidebar({required bool inDrawer}) => AdminSidebar(
           active: menu,
+          inDrawer: inDrawer,
+          onClose: inDrawer ? () => Navigator.of(context).pop() : null,
           onSelect: (m) {
             if (inDrawer) Navigator.of(context).pop();
             ref.read(activeMenuProvider.notifier).select(m);
@@ -102,11 +105,19 @@ class AdminSidebar extends StatefulWidget {
     required this.active,
     required this.onSelect,
     required this.onLogout,
+    this.inDrawer = false,
+    this.onClose,
   });
 
   final AdminMenu active;
   final ValueChanged<AdminMenu> onSelect;
   final VoidCallback onLogout;
+
+  /// True saat sidebar tampil di dalam Drawer (mode sempit): tombol tutup
+  /// eksplisit ditampilkan agar pengguna punya cara lain menutup selain
+  /// menyentuh area gelap di luar drawer.
+  final bool inDrawer;
+  final VoidCallback? onClose;
 
   @override
   State<AdminSidebar> createState() => _AdminSidebarState();
@@ -136,7 +147,20 @@ class _AdminSidebarState extends State<AdminSidebar> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Padding(padding: EdgeInsets.fromLTRB(8, 0, 8, 16), child: _Logo()),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 0, 8, 16),
+              child: Row(
+                children: [
+                  const Expanded(child: _Logo()),
+                  if (widget.inDrawer && widget.onClose != null)
+                    IconButton(
+                      tooltip: 'Tutup menu',
+                      icon: const Icon(Icons.close),
+                      onPressed: widget.onClose,
+                    ),
+                ],
+              ),
+            ),
             Expanded(
               child: SingleChildScrollView(
                 child: Column(
@@ -411,6 +435,7 @@ class _AdminContent extends ConsumerWidget {
       AdminMenu.mapel => const SubjectsScreen(),
       AdminMenu.komponen => const GradeComponentsScreen(),
       AdminMenu.klasifikasi => const ClassificationAdminScreen(),
+      AdminMenu.laporan => const AcademicReportsScreen(),
       AdminMenu.webTeks => const CmsHomeTextScreen(),
       AdminMenu.webBerita => const CmsPostsScreen(),
       AdminMenu.webFasilitas => const CmsFacilitiesActivitiesScreen(),
@@ -497,6 +522,7 @@ extension AdminMenuIcon on AdminMenu {
     AdminMenu.mapel => Icons.menu_book_outlined,
     AdminMenu.komponen => Icons.fact_check_outlined,
     AdminMenu.klasifikasi => Icons.bar_chart_outlined,
+    AdminMenu.laporan => Icons.insights_outlined,
     AdminMenu.akun => Icons.people_outline,
     AdminMenu.log => Icons.history,
     AdminMenu.pengaturan => Icons.settings_outlined,

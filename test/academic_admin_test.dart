@@ -9,6 +9,7 @@ import 'package:edu_sense/models/academic_models.dart';
 import 'package:edu_sense/models/app_models.dart';
 import 'package:edu_sense/repositories/academic_admin_repository.dart';
 import 'package:edu_sense/repositories/admin_repository.dart';
+import 'package:edu_sense/widgets/axis_chart.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -306,7 +307,7 @@ void main() {
     final env = await _boot(t);
     await _openMenu(t, 'Komponen Penilaian');
     expect(find.text('Semester Ganjil 2026/2027 (aktif)'), findsOneWidget);
-    expect(find.text('Total bobot komponen aktif: 70 (maksimal 100).'), findsOneWidget);
+    expect(find.text('Total bobot komponen aktif: 70 dari 100. Umumnya total bobot berjumlah 100 agar proporsional.'), findsOneWidget);
 
     await t.tap(find.text('+ Tambah Komponen'));
     await t.pumpAndSettle();
@@ -333,6 +334,37 @@ void main() {
     // Periode lain belum punya komponen.
     await _pickChoice(t, 'Semester Ganjil 2026/2027 (aktif)', 'Semester Genap 2025/2026');
     expect(find.text('Belum ada komponen penilaian untuk Semester Genap 2025/2026.'), findsOneWidget);
+    expect(errors, isEmpty);
+  });
+
+  testWidgets('components: bobot invalid ditolak di frontend sebelum dikirim ke server', (t) async {
+    final env = await _boot(t);
+    await _openMenu(t, 'Komponen Penilaian');
+    await t.tap(find.text('+ Tambah Komponen'));
+    await t.pumpAndSettle();
+    await _enter(t, 'Nama komponen', 'Portofolio');
+
+    // Bobot negatif / nol ditolak.
+    await _enter(t, 'Bobot (opsional)', '0');
+    await t.tap(find.text('Tambah').last);
+    await t.pumpAndSettle();
+    expect(find.text('Bobot harus lebih dari 0.'), findsOneWidget);
+    expect(env.academic.createdComponents, isEmpty);
+
+    // Bobot di atas 100 ditolak tanpa memanggil server.
+    await _enter(t, 'Bobot (opsional)', '150');
+    await t.tap(find.text('Tambah').last);
+    await t.pumpAndSettle();
+    expect(find.text('Masukkan angka 0–100.'), findsOneWidget);
+    expect(env.academic.createdComponents, isEmpty);
+
+    // Perbaiki ke nilai valid lalu simpan.
+    await _enter(t, 'Bobot (opsional)', '25');
+    await t.tap(find.text('Tambah').last);
+    await t.pumpAndSettle();
+    final input = env.academic.createdComponents.single;
+    expect(input.weight, 25.0);
+    await _drainToast(t);
     expect(errors, isEmpty);
   });
 
@@ -401,6 +433,211 @@ void main() {
     await t.tap(find.text('Tambah').last);
     await t.pumpAndSettle();
     expect(env.admin.addedMapel, [('5A', 'g2', 12)]);
+    await _drainToast(t);
+    expect(errors, isEmpty);
+  });
+
+  // ---- Revisi final: Laporan Nilai & Grafik (admin) ----
+
+  /// Periode untuk riwayat pada grafik admin (mimetik respons backend).
+  AcademicPeriod histPeriod(int id, String year, int semester, DateTime start) => AcademicPeriod(
+        id: id,
+        academicYear: year,
+        semester: semester,
+        semesterLabel: semester == 1 ? 'Ganjil' : 'Genap',
+        label: 'Semester ${semester == 1 ? 'Ganjil' : 'Genap'} $year',
+        start: start,
+        end: start.add(const Duration(days: 160)),
+        active: false,
+      );
+
+  testWidgets('reports: class charts for the chosen class, no Literasi/Numerasi', (t) async {
+    final p1 = histPeriod(1, '2025/2026', 2, DateTime(2026, 1, 5));
+    final p2 = histPeriod(2, '2026/2027', 1, DateTime(2026, 7, 13));
+    final academic = FakeAcademicAdminRepository();
+    academic.classReport = ClassReport(
+      period: academic.periods.first,
+      subjects: const [
+        ClassReportSubject(
+          id: 10,
+          code: 'BIN',
+          name: 'Bahasa Indonesia',
+          type: SubjectType.umum,
+          complete: 1,
+          incomplete: 0,
+          notGraded: 0,
+          average: 85,
+        ),
+      ],
+      students: const [
+        ClassReportStudent(
+          id: 1,
+          name: 'Ahmad Rizky',
+          cells: [
+            SubjectCell(
+              subjectId: 10,
+              status: GradeStatus.lengkap,
+              filled: 2,
+              required: 2,
+              finalScore: 85,
+            ),
+          ],
+        ),
+      ],
+      note: null,
+    );
+    academic.classHistory = ClassHistory(periods: [
+      ClassHistoryPeriod(period: p1, average: 80, subjects: const []),
+      ClassHistoryPeriod(period: p2, average: 85, subjects: const []),
+    ]);
+    await _boot(t, academic: academic);
+    await _openMenu(t, 'Laporan Nilai & Grafik');
+
+    // Sebelum kelas dipilih: hanya petunjuk, belum ada grafik.
+    expect(find.text('Pilih kelas untuk melihat grafik kelas dan daftar siswa.'), findsOneWidget);
+    expect(academic.classHistoryCalls, isEmpty);
+
+    await _pickChoice(t, 'Pilih kelas', 'Kelas 5A');
+    await t.pumpAndSettle();
+
+    // Grafik kelas admin: rekap + riwayat rata-rata kelas (semua periode, tanpa batasan guru).
+    expect(find.text('Nilai akhir per siswa · Semester Ganjil 2026/2027'), findsOneWidget);
+    expect(find.text('Perbandingan rata-rata nilai antarmapel'), findsOneWidget);
+    expect(find.text('Perkembangan rata-rata nilai kelas'), findsOneWidget);
+    expect(academic.classHistoryCalls, ['5A']);
+
+    // §3/§10: grafik khusus Literasi/Numerasi tidak ada di panel admin.
+    expect(find.text('Skor Literasi'), findsNothing);
+    expect(find.text('Skor Numerasi'), findsNothing);
+    expect(find.text('Perkembangan Literasi'), findsNothing);
+    expect(find.text('Perkembangan Numerasi'), findsNothing);
+    await _drainToast(t);
+    expect(errors, isEmpty);
+  });
+
+  testWidgets('reports: student dropdown shows full report and development charts', (t) async {
+    final p1 = histPeriod(1, '2025/2026', 2, DateTime(2026, 1, 5));
+    final p2 = histPeriod(2, '2026/2027', 1, DateTime(2026, 7, 13));
+    final academic = FakeAcademicAdminRepository();
+    academic.classReport = ClassReport(
+      period: academic.periods.first,
+      subjects: const [],
+      students: const [
+        ClassReportStudent(id: 1, name: 'Ahmad Rizky', cells: []),
+        ClassReportStudent(id: 2, name: 'Bunga Lestari', cells: []),
+      ],
+      note: null,
+    );
+    academic.studentReport = StudentReport(
+      studentId: 1,
+      name: 'Ahmad Rizky',
+      nis: null,
+      className: '5A',
+      period: p2,
+      literasi: null,
+      numerasi: null,
+      classification: null,
+      summary: const ReportSummary(
+          subjects: 0, complete: 0, incomplete: 0, notGraded: 0, noComponents: 0, average: null),
+      subjects: const [],
+      // Admin melihat semua mapel pada semua periode — tidak dibatasi penugasan guru.
+      history: [
+        ReportHistoryPeriod(
+          period: p1,
+          classification: null,
+          subjects: const [
+            (id: 10, name: 'Bahasa Indonesia', status: GradeStatus.lengkap, finalScore: 80),
+            (id: 11, name: 'Matematika', status: GradeStatus.lengkap, finalScore: 70),
+          ],
+        ),
+        ReportHistoryPeriod(
+          period: p2,
+          classification: null,
+          subjects: const [
+            (id: 10, name: 'Bahasa Indonesia', status: GradeStatus.lengkap, finalScore: 85),
+            (id: 11, name: 'Matematika', status: GradeStatus.lengkap, finalScore: 75),
+          ],
+        ),
+      ],
+      legacyGrades: 0,
+      attendance: AttendanceTally.fromJson(null),
+      trends: TrendSet.empty,
+      note: null,
+    );
+    await _boot(t, academic: academic);
+    await _openMenu(t, 'Laporan Nilai & Grafik');
+    await _pickChoice(t, 'Pilih kelas', 'Kelas 5A');
+    await t.pumpAndSettle();
+
+    // Siswa pertama dipilih otomatis; rapor lengkap + grafik perkembangan tampil.
+    expect(find.text('Grafik perkembangan siswa'), findsOneWidget);
+    expect(find.text('Perkembangan akademik siswa'), findsOneWidget);
+    expect(find.text('Nilai seluruh mata pelajaran'), findsOneWidget);
+    // Mode default: Semua semester (rata-rata per periode).
+    expect(find.text('Semua semester'), findsOneWidget);
+    expect(find.text('Per mapel'), findsOneWidget);
+    expect(find.text('Perkembangan nilai siswa'), findsOneWidget);
+    expect(academic.studentReportCalls.map((c) => c.$2), contains(1));
+    // §3: rapor admin tanpa skor Literasi/Numerasi.
+    expect(find.text('Skor Literasi'), findsNothing);
+    expect(find.text('Skor Numerasi'), findsNothing);
+
+    // Ganti siswa: rapor dimuat ulang untuk siswa terpilih.
+    await _pickChoice(t, 'Ahmad Rizky', 'Bunga Lestari');
+    expect(academic.studentReportCalls.map((c) => c.$2), contains(2));
+
+    // Mode per mapel: dropdown memuat semua mapel pada riwayat (admin tidak dibatasi).
+    // Segmen ada di bawah lipatan layar admin; sidebar juga punya Scrollable sendiri,
+    // maka gulir konten utama secara eksplisit (bukan `scrollUntilVisible` default).
+    final mainScroll = find.ancestor(
+      of: find.text('Grafik perkembangan siswa'),
+      matching: find.byType(SingleChildScrollView),
+    );
+    for (var i = 0; i < 10; i++) {
+      if (find.text('Mata pelajaran').evaluate().isNotEmpty) break;
+      if (find.text('Per mapel').evaluate().isNotEmpty &&
+          ((find.text('Per mapel').evaluate().first.findRenderObject() as RenderBox)
+                  .localToGlobal(Offset.zero)
+                  .dy) < 1000) {
+        await t.tap(find.text('Per mapel'), warnIfMissed: false);
+        await t.pumpAndSettle();
+        break;
+      }
+      await t.drag(mainScroll, const Offset(0, -300));
+      await t.pumpAndSettle();
+    }
+    expect(find.text('Mata pelajaran'), findsOneWidget);
+    expect(find.text('Matematika'), findsWidgets);
+    // Panel per mapel bawaan menampilkan mapel pertama menurut abjad; pilih
+    // Matematika lewat dropdown agar panel riwayat penuhnya terlihat.
+    await t.tap(find.ancestor(
+      of: find.text('Mata pelajaran'),
+      matching: find.byType(DropdownButtonFormField<String>),
+    ));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Matematika').last); // item menu overlay
+    await t.pumpAndSettle();
+    await t.pumpAndSettle();
+    // Konten admin dibangun serentak (eager) — panel sudah ada di pohon walau di
+    // bawah lipatan, maka gulir hingga tombol tabelnya benar-benar terlihat.
+    final panel = find.ancestor(
+      of: find.text('Perkembangan nilai Matematika'),
+      matching: find.byType(ChartPanel),
+    );
+    await t.ensureVisible(find.descendant(of: panel, matching: find.text('Lihat tabel')));
+    await t.pumpAndSettle();
+    expect(find.text('Perkembangan nilai Matematika'), findsOneWidget);
+    // Grafik per mapel admin memuat kedua periode (riwayat penuh).
+    await t.tap(find.descendant(of: panel, matching: find.text('Lihat tabel')));
+    await t.pumpAndSettle();
+    expect(
+      find.descendant(of: panel, matching: find.text('Semester Genap 2025/2026')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: panel, matching: find.text('Semester Ganjil 2026/2027')),
+      findsOneWidget,
+    );
     await _drainToast(t);
     expect(errors, isEmpty);
   });

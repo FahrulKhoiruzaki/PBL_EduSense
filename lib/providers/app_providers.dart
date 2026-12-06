@@ -224,6 +224,12 @@ final classReportProvider = FutureProvider.autoDispose.family<ClassReport, Strin
       .fetchClassReport(classCode, periodId: ref.watch(selectedPeriodProvider)),
 );
 
+/// Riwayat rata-rata nilai kelas per periode — hanya untuk wali kelas (backend menolak
+/// guru mapel dengan 403, dan UI guru mapel tidak memakai provider ini).
+final classHistoryProvider = FutureProvider.autoDispose.family<ClassHistory, String>(
+  (ref, classCode) => ref.watch(guruRepositoryProvider).fetchClassReportHistory(classCode),
+);
+
 final studentReportProvider = FutureProvider.autoDispose.family<StudentReport, (String, int)>(
   (ref, key) => ref
       .watch(guruRepositoryProvider)
@@ -391,6 +397,7 @@ class ClassDataNotifier extends AsyncNotifier<ClassData> {
     ref.invalidate(classClassificationProvider(classCode));
     ref.invalidate(subjectRecapProvider);
     ref.invalidate(classReportProvider(classCode));
+    ref.invalidate(classHistoryProvider(classCode));
     ref.invalidate(studentReportProvider);
     ref.invalidate(studentHistoryProvider);
     ref.invalidate(classSummariesProvider);

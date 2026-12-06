@@ -15,6 +15,7 @@ enum AdminMenu {
   mapel('Mata Pelajaran'),
   komponen('Komponen Penilaian'),
   klasifikasi('Klasifikasi Siswa'),
+  laporan('Laporan Nilai & Grafik'),
   akun('Manajemen Akun'),
   log('Log Aktivitas'),
   pengaturan('Pengaturan', hidden: true),

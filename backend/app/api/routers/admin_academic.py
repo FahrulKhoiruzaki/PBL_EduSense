@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_admin
-from app.api.guru_access import get_class
+from app.api.guru_access import get_class, get_student
 from app.core.database import get_db
 from app.models import Admin
 from app.schemas.academic import (
@@ -19,7 +19,10 @@ from app.schemas.academic import (
     MapelOut,
     PeriodeAdminOut,
     PeriodeIn,
+    RaporKelasOut,
+    RaporOut,
     RecomputeOut,
+    RiwayatKelasOut,
 )
 from app.schemas.admin import ActiveIn
 from app.services import academic_admin_service as service
@@ -173,3 +176,39 @@ def classification_summary(
     periode = periods.resolve_period(db, periode_id)
     classes = [get_class(db, kelas)] if kelas else None
     return grading_service.summary(db, periode, classes)
+
+
+# Laporan nilai (grafik akademik admin): semua mapel, tanpa batasan penugasan guru.
+
+
+@router.get("/classes/{kode}/report", response_model=RaporKelasOut)
+def class_report(
+    kode: str,
+    periode_id: int | None = Query(default=None),
+    _: Admin = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    kelas = get_class(db, kode)
+    return grading_service.class_report(db, kelas, periods.resolve_period(db, periode_id), None)
+
+
+@router.get("/classes/{kode}/report/history", response_model=RiwayatKelasOut)
+def class_report_history(
+    kode: str,
+    _: Admin = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    return grading_service.class_history(db, get_class(db, kode), None)
+
+
+@router.get("/classes/{kode}/students/{siswa_id}/report", response_model=RaporOut)
+def student_report(
+    kode: str,
+    siswa_id: int,
+    periode_id: int | None = Query(default=None),
+    _: Admin = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    kelas = get_class(db, kode)
+    siswa = get_student(db, kelas, siswa_id)
+    return grading_service.student_report(db, siswa, periods.resolve_period(db, periode_id), None)

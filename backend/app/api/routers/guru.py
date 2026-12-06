@@ -2,7 +2,7 @@ from datetime import date, datetime
 from decimal import Decimal
 
 from fastapi import APIRouter, Depends, Query, Response
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_guru, get_now
@@ -13,12 +13,13 @@ from app.api.guru_access import (
     require_mapel,
     require_read,
     require_subject,
+    require_wali,
     taught_subject_ids,
 )
 from app.api.routers.notifications import notification_router
 from app.core.database import get_db
 from app.core.errors import AppError, not_found
-from app.models import Guru, KomponenPenilaian, MataPelajaran, Nilai, Siswa
+from app.models import Guru, KomponenPenilaian, MataPelajaran, Nilai, PeriodeAkademik, Siswa
 from app.models.base import UserRole
 from app.schemas.guru import (
     AbsensiManualIn,
@@ -36,6 +37,7 @@ from app.schemas.academic import (
     RaporKelasOut,
     RaporOut,
     RekapOut,
+    RiwayatKelasOut,
 )
 from app.schemas.parent import RiwayatItemOut
 from app.services import grading_service, guru_service, notification_service, parent_service, periods
@@ -298,6 +300,29 @@ def _visible_subjects(db: Session, guru: Guru, kelas) -> set[int] | None:
     return None if kelas.wali_kelas_id == guru.id else taught_subject_ids(db, guru, kelas)
 
 
+def _assignment_cutoff(db: Session, guru: Guru, siswa: Siswa, kelas) -> date | None:
+    """Batas awal riwayat nilai untuk guru mapel.
+
+    Penugasan guru mapel (MapelGuru) tidak mencatat periode, sehingga semester pertama guru
+    mengampu siswa tidak bisa ditentukan dari penugasan. Fallback paling aman: hanya periode
+    sejak guru ini pertama kali mencatat nilai untuk siswa itu (kolom `dicatat_oleh`). Ini lebih
+    ketat daripada batas penugasan sesungguhnya: guru tidak pernah melihat riwayat sebelumnya.
+    None = tidak ada batas (wali kelas; guru mapel yang belum pernah mencatat nilai siswa itu
+    mendapat riwayat kosong karena semua periode berada setelah batas tak terhingga).
+    """
+    if kelas.wali_kelas_id == guru.id:
+        return None
+    first = db.scalar(
+        select(func.min(PeriodeAkademik.tanggal_mulai))
+        .join(Nilai, Nilai.periode_id == PeriodeAkademik.id)
+        .where(Nilai.siswa_id == siswa.id, Nilai.dicatat_oleh == guru.id)
+    )
+    if first is None:
+        # Guru belum pernah mencatat nilai siswa ini: riwayat kosong (paling ketat).
+        return date.max
+    return first
+
+
 @router.get("/classes/{kode}/report", response_model=RaporKelasOut)
 def class_report(
     kode: str,
@@ -341,8 +366,24 @@ def student_report(
     require_read(db, guru, kelas)
     siswa = get_student(db, kelas, siswa_id)
     return grading_service.student_report(
-        db, siswa, periods.resolve_period(db, periode_id), _visible_subjects(db, guru, kelas)
+        db, siswa, periods.resolve_period(db, periode_id), _visible_subjects(db, guru, kelas),
+        earliest=_assignment_cutoff(db, guru, siswa, kelas),
     )
+
+
+@router.get("/classes/{kode}/report/history", response_model=RiwayatKelasOut)
+def class_report_history(
+    kode: str,
+    guru: Guru = Depends(get_current_guru),
+    db: Session = Depends(get_db),
+) -> RiwayatKelasOut:
+    """Riwayat rata-rata nilai kelas per periode (terlama dulu) — hanya wali kelas.
+
+    Guru mapel hanya melihat periode aktif pada halaman kelasnya (tanpa riwayat semester).
+    """
+    kelas = get_class(db, kode)
+    require_wali(guru, kelas)
+    return grading_service.class_history(db, kelas, None)
 
 
 def periods_note() -> str:
