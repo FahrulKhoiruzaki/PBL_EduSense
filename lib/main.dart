@@ -16,11 +16,20 @@ void main() {
   runApp(const ProviderScope(child: AplikasiGuruApp()));
 }
 
-class AplikasiGuruApp extends StatelessWidget {
+class AplikasiGuruApp extends ConsumerWidget {
   const AplikasiGuruApp({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    // Panel Admin web mengatur lebar kontennya sendiri dan butuh lebar penuh
+    // agar mode desktop (sidebar tetap) dapat tercapai. Alur lainnya —
+    // pemilihan role, login, dan aplikasi guru — tetap dibatasi 430px agar
+    // konsisten dengan target ponsel.
+    final webSession = ref.watch(webSessionProvider);
+    final adminFullBleed =
+        webSession.status == WebAuthStatus.signedIn &&
+        webSession.role == WebRole.admin;
+
     return MaterialApp(
       title: 'Aplikasi Guru · SDN 02 Pakunden',
       debugShowCheckedModeBanner: false,
@@ -30,12 +39,14 @@ class AplikasiGuruApp extends StatelessWidget {
       themeMode: ThemeMode.system,
       builder: (context, child) => ColoredBox(
         color: context.colors.bg,
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 430),
-            child: child,
-          ),
-        ),
+        child: adminFullBleed
+            ? child
+            : Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 430),
+                  child: child,
+                ),
+              ),
       ),
       home: const _AuthGate(),
     );

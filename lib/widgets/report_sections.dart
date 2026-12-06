@@ -11,17 +11,22 @@ import 'status_badge.dart';
 String reportScore(double? v) => v == null ? '—' : formatScore(v);
 
 /// Isi rapor akademik satu siswa (backend `RaporOut`), dipakai aplikasi guru dan portal orang tua.
+///
+/// [showCategoryScores] false menyembunyikan kartu skor dan grafik mingguan Literasi/Numerasi
+/// (dipakai aplikasi guru); portal orang tua tetap memakai true (grafik kategori dipertahankan).
 class StudentReportView extends StatelessWidget {
   const StudentReportView({
     super.key,
     required this.report,
     required this.subjectsTitle,
     required this.noSubjectsMessage,
+    this.showCategoryScores = true,
   });
 
   final StudentReport report;
   final String subjectsTitle;
   final String noSubjectsMessage;
+  final bool showCategoryScores;
 
   @override
   Widget build(BuildContext context) {
@@ -33,8 +38,10 @@ class StudentReportView extends StatelessWidget {
       children: [
         TwoColumnGrid(
           children: [
-            StatCard(label: 'Skor Literasi', value: reportScore(r.literasi)),
-            StatCard(label: 'Skor Numerasi', value: reportScore(r.numerasi)),
+            if (showCategoryScores) ...[
+              StatCard(label: 'Skor Literasi', value: reportScore(r.literasi)),
+              StatCard(label: 'Skor Numerasi', value: reportScore(r.numerasi)),
+            ],
             StatCard(
               label: 'Kehadiran',
               value: a.percent == null ? '—' : '${chartNumber(a.percent!)}%',
@@ -68,29 +75,31 @@ class StudentReportView extends StatelessWidget {
             ],
           ),
         ),
-        ChartPanel(
-          title: 'Perkembangan Literasi',
-          description:
-              'Rata-rata nilai Literasi ${r.name} per minggu pada $where. Sumbu X = minggu '
-              'penilaian, sumbu Y = nilai 0–100.',
-          points: weeklyChartPoints(r.trends.literasi),
-          xTitle: 'Minggu (tanggal awal)',
-          yTitle: 'Nilai rata-rata',
-          countLabel: 'nilai',
-          emptyMessage: 'Belum ada nilai Literasi pada periode ini.',
-        ),
-        ChartPanel(
-          title: 'Perkembangan Numerasi',
-          description:
-              'Rata-rata nilai Numerasi ${r.name} per minggu pada $where. Sumbu X = minggu '
-              'penilaian, sumbu Y = nilai 0–100.',
-          points: weeklyChartPoints(r.trends.numerasi),
-          xTitle: 'Minggu (tanggal awal)',
-          yTitle: 'Nilai rata-rata',
-          countLabel: 'nilai',
-          emptyMessage: 'Belum ada nilai Numerasi pada periode ini.',
-          tone: ChartTone.numerasi,
-        ),
+        if (showCategoryScores) ...[
+          ChartPanel(
+            title: 'Perkembangan Literasi',
+            description:
+                'Rata-rata nilai Literasi ${r.name} per minggu pada $where. Sumbu X = minggu '
+                'penilaian, sumbu Y = nilai 0–100.',
+            points: weeklyChartPoints(r.trends.literasi),
+            xTitle: 'Minggu (tanggal awal)',
+            yTitle: 'Nilai rata-rata',
+            countLabel: 'nilai',
+            emptyMessage: 'Belum ada nilai Literasi pada periode ini.',
+          ),
+          ChartPanel(
+            title: 'Perkembangan Numerasi',
+            description:
+                'Rata-rata nilai Numerasi ${r.name} per minggu pada $where. Sumbu X = minggu '
+                'penilaian, sumbu Y = nilai 0–100.',
+            points: weeklyChartPoints(r.trends.numerasi),
+            xTitle: 'Minggu (tanggal awal)',
+            yTitle: 'Nilai rata-rata',
+            countLabel: 'nilai',
+            emptyMessage: 'Belum ada nilai Numerasi pada periode ini.',
+            tone: ChartTone.numerasi,
+          ),
+        ],
         ChartPanel(
           title: 'Kehadiran mingguan',
           description: 'Persentase hari Hadir/Terlambat dari hari tercatat per minggu pada $where.',
@@ -105,6 +114,88 @@ class StudentReportView extends StatelessWidget {
         _SubjectsCard(report: r, title: subjectsTitle, noSubjectsMessage: noSubjectsMessage),
         _HistoryCard(report: r),
       ],
+    );
+  }
+}
+
+/// Mode tampilan grafik perkembangan siswa (revisi final):
+/// - [overall]  : rata-rata mapel yang dapat diakses per periode (Semua semester);
+/// - [perMapel] : nilai satu mapel per periode (Riwayat per semester untuk satu mapel).
+enum StudentDevMode { overall, perMapel }
+
+/// Grafik perkembangan akademik siswa. Riwayat (`StudentReport.history`) sudah difilter di
+/// server sesuai peran (wali/admin: semua mapel; guru mapel: mapel yang diampu dan hanya sejak
+/// semester pertama guru itu mencatat nilai siswanya), sehingga grafik di sini tidak bisa
+/// menampilkan data di luar batas akses. Dipakai aplikasi guru dan panel admin.
+class StudentDevelopmentSection extends StatefulWidget {
+  const StudentDevelopmentSection({super.key, required this.report});
+
+  final StudentReport report;
+
+  @override
+  State<StudentDevelopmentSection> createState() => _StudentDevelopmentSectionState();
+}
+
+class _StudentDevelopmentSectionState extends State<StudentDevelopmentSection> {
+  StudentDevMode _mode = StudentDevMode.overall;
+  String? _subject;
+
+  @override
+  Widget build(BuildContext context) {
+    final history = widget.report.history;
+
+    // Mapel yang pernah ada di riwayat (nama unik, urut abjad). Untuk guru mapel, backend hanya
+    // mengirim mapel yang diampu — daftar ini otomatis terbatas pada mapel itu.
+    final subjects = {
+      for (final h in history)
+        for (final m in h.subjects) m.name,
+    }.toList()
+      ..sort();
+    if (_subject != null && !subjects.contains(_subject)) _subject = null;
+
+    return CustomCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Kick('Perkembangan akademik siswa'),
+          Text(
+            'Grafik nilai akhir per periode akademik. Semua semester = rata-rata mapel lengkap '
+            'per periode; per mapel = nilai akhir satu mata pelajaran. Periode tanpa nilai '
+            'tidak digambar sebagai nol.',
+            style: context.styleCaption,
+          ),
+          const SizedBox(height: 8),
+          SegmentedButton<StudentDevMode>(
+            segments: const [
+              ButtonSegment(value: StudentDevMode.overall, label: Text('Semua semester')),
+              ButtonSegment(value: StudentDevMode.perMapel, label: Text('Per mapel')),
+            ],
+            selected: {_mode},
+            onSelectionChanged: (s) => setState(() => _mode = s.first),
+          ),
+          if (_mode == StudentDevMode.perMapel) ...[
+            const SizedBox(height: 8),
+            if (subjects.isEmpty)
+              Text('Belum ada mata pelajaran pada riwayat yang dapat Anda akses.',
+                  style: context.styleCaption)
+            else
+              DropdownButtonFormField<String>(
+                initialValue: _subject ?? subjects.first,
+                decoration: const InputDecoration(labelText: 'Mata pelajaran'),
+                items: [
+                  for (final s in subjects)
+                    DropdownMenuItem(value: s, child: Text(s)),
+                ],
+                onChanged: (v) => setState(() => _subject = v),
+              ),
+          ],
+          const SizedBox(height: 12),
+          if (_mode == StudentDevMode.overall)
+            studentOverallHistoryPanel(history)
+          else if (_subject != null || subjects.isNotEmpty)
+            studentSubjectHistoryPanel(_subject ?? subjects.first, history),
+        ],
+      ),
     );
   }
 }
