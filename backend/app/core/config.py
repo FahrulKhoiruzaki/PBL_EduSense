@@ -17,7 +17,12 @@ class Settings(BaseSettings):
     # NoDecode: nilai env dibaca apa adanya ("a,b" atau kosong), bukan sebagai JSON.
     cors_origins: Annotated[list[str], NoDecode] = []
 
-    face_match_threshold: float = Field(default=0.8, gt=0, le=1)
+    # "mock" = placeholder tanpa ML; "facenet" = FaceNet asli (butuh requirements-ml.txt).
+    face_embedder: str = "mock"
+    # 0,7145 = ambang cosine dari validation (notebook 00, Bagian 6). Validasi ulang dengan foto siswa.
+    face_match_threshold: float = Field(default=0.7145, gt=0, le=1)
+    # Selisih minimum skor siswa terbaik vs siswa terbaik berikutnya; di bawahnya dianggap ambigu.
+    face_min_margin: float = Field(default=0.05, ge=0, lt=1)
     face_max_photos_per_student: int = Field(default=5, gt=0)
     max_upload_bytes: int = Field(default=5 * 1024 * 1024, gt=0)
 

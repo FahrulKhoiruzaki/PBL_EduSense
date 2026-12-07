@@ -22,18 +22,36 @@ def cosine_similarity(a: list[float], b: list[float]) -> float:
 
 
 def find_best_match(
-    db: Session, embedding: list[float], *, model_version: str, threshold: float
+    db: Session,
+    embedding: list[float],
+    *,
+    model_version: str,
+    threshold: float,
+    min_margin: float = 0.0,
 ) -> FaceMatch | None:
-    """Siswa dengan kemiripan tertinggi, atau None bila tidak ada yang mencapai ambang."""
+    """Siswa dengan kemiripan tertinggi, atau None.
+
+    None bila tidak ada yang mencapai `threshold`, atau bila siswa terbaik hanya unggul kurang
+    dari `min_margin` atas siswa lain (hasil ambigu, mencegah salah catat hadir).
+    """
     rows = db.execute(
         select(WajahSiswa.siswa_id, WajahSiswa.embedding).where(
             WajahSiswa.model_version == model_version
         )
     ).all()
 
-    best: FaceMatch | None = None
+    per_student: dict[int, float] = {}
     for siswa_id, stored in rows:
         similarity = cosine_similarity(embedding, stored)
-        if best is None or similarity > best.similarity:
-            best = FaceMatch(siswa_id, similarity)
-    return best if best is not None and best.similarity >= threshold else None
+        if similarity > per_student.get(siswa_id, -2.0):
+            per_student[siswa_id] = similarity
+    if not per_student:
+        return None
+
+    ranked = sorted(per_student.items(), key=lambda kv: kv[1], reverse=True)
+    best_id, best_sim = ranked[0]
+    if best_sim < threshold:
+        return None
+    if min_margin > 0 and len(ranked) > 1 and best_sim - ranked[1][1] < min_margin:
+        return None
+    return FaceMatch(best_id, best_sim)
