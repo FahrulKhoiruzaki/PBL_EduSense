@@ -60,7 +60,11 @@ abstract interface class GuruRepository {
   /// mapel yang ditugaskan). Dibatasi oleh backend.
   Future<ClassReport> fetchClassReport(String classCode, {int? periodId});
 
+  /// Riwayat rata-rata nilai kelas per periode — hanya wali kelas (backend menolak guru mapel).
+  Future<ClassHistory> fetchClassReportHistory(String classCode);
+
   /// Rapor satu siswa (wali: semua mapel; guru mapel: mapel yang diampu). Dibatasi backend.
+  /// Riwayat guru mapel dimulai sejak guru pertama kali mencatat nilai siswa itu (server-side).
   Future<StudentReport> fetchStudentReport(String classCode, int studentId, {int? periodId});
 
   /// Riwayat nilai, kehadiran, dan klasifikasi siswa (terbaru dulu).
@@ -129,6 +133,7 @@ abstract final class GuruPaths {
   static String recap(String code) => '/guru/classes/$code/recap';
   static String classification(String code) => '/guru/classes/$code/classification';
   static String classReport(String code) => '/guru/classes/$code/report';
+  static String classReportHistory(String code) => '${classReport(code)}/history';
   static String studentReport(String code, int id) => '/guru/classes/$code/students/$id/report';
   static String studentHistory(String code, int id) => '/guru/classes/$code/students/$id/history';
 }
@@ -202,6 +207,10 @@ class ApiGuruRepository implements GuruRepository {
         GuruPaths.classReport(classCode),
         query: periodQuery(periodId),
       ));
+
+  @override
+  Future<ClassHistory> fetchClassReportHistory(String classCode) async =>
+      ClassHistory.fromJson(await _api.getObject(GuruPaths.classReportHistory(classCode)));
 
   @override
   Future<StudentReport> fetchStudentReport(String classCode, int studentId, {int? periodId}) async =>

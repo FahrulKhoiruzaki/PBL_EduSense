@@ -24,14 +24,12 @@ class ClassScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final summary = ref.watch(attendanceSummaryProvider);
-    final avgL = ref.watch(averageProvider(SubjectCategory.literasi));
-    final avgN = ref.watch(averageProvider(SubjectCategory.numerasi));
 
     final menu = <(String, String, Widget)>[
-      ('Nilai', 'Literasi $avgL · Numerasi $avgN', const GradesScreen()),
+      ('Nilai', 'Nilai mapel yang Anda ampu', const GradesScreen()),
       (
         'Rekap Semua Mapel',
-        ref.watch(isWaliProvider) ? 'Nilai seluruh mapel per siswa' : 'Nilai mapel yang Anda ampu',
+        'Nilai mapel yang dapat Anda akses',
         const ClassReportScreen(),
       ),
       ('Statistik Kelas', '${summary.percent}% kehadiran', const StatsScreen()),
@@ -84,14 +82,6 @@ class StatsScreen extends ConsumerWidget {
           children: [
             StatCard(label: 'Total siswa', value: '${summary.total}'),
             StatCard(label: 'Kehadiran', value: '${summary.percent}%'),
-            StatCard(
-              label: 'Literasi',
-              value: '${ref.watch(averageProvider(SubjectCategory.literasi))}',
-            ),
-            StatCard(
-              label: 'Numerasi',
-              value: '${ref.watch(averageProvider(SubjectCategory.numerasi))}',
-            ),
           ],
         ),
         const SizedBox(height: 12),
@@ -128,8 +118,6 @@ class NowBriefScreen extends ConsumerWidget {
     final declining = ref.watch(decliningCountProvider);
     final data = ref.watch(currentClassDataProvider);
     final activities = ref.watch(activitiesProvider);
-    final avgL = ref.watch(averageProvider(SubjectCategory.literasi));
-    final avgN = ref.watch(averageProvider(SubjectCategory.numerasi));
 
     final cards = <(String, String, String, Widget)>[
       (
@@ -140,7 +128,7 @@ class NowBriefScreen extends ConsumerWidget {
       ),
       (
         'Kondisi akademik',
-        'Literasi $avgL · Numerasi $avgN',
+        '${summary.percent}% kehadiran',
         data.period == null ? 'Lihat tren mingguan di Statistik Kelas' : 'Periode: ${data.period!.label}',
         const StatsScreen(),
       ),
@@ -182,35 +170,12 @@ class NowBriefScreen extends ConsumerWidget {
   }
 }
 
-/// Grafik tren kelas (rata-rata nilai Literasi/Numerasi dan persen hadir per minggu) pada periode
-/// yang dipilih. Minggu tanpa data tidak digambar.
-List<Widget> classTrendCharts(ClassData data) {
+/// Grafik tren kelas (persen hadir per minggu) pada periode yang dipilih. Minggu tanpa data
+/// tidak digambar. Grafik khusus Literasi/Numerasi tidak ditampilkan lagi (revisi final):
+/// analisis nilai memakai grafik akademik per mapel di Rekap Semua Mapel.
+List<Widget> classTrendCharts(ClassData data, {bool includeCategories = true}) {
   final period = data.period?.label ?? 'semua data (periode belum ditetapkan)';
   return [
-    ChartPanel(
-      title: 'Tren nilai Literasi kelas',
-      description:
-          'Rata-rata nilai Literasi seluruh siswa per minggu pada $period. '
-          'Sumbu X = minggu penilaian, sumbu Y = nilai 0–100. Satu indikator tidak '
-          'menggambarkan kemampuan siswa secara menyeluruh.',
-      points: weeklyChartPoints(data.trendPoints.literasi),
-      xTitle: 'Minggu (tanggal awal)',
-      yTitle: 'Nilai rata-rata',
-      countLabel: 'nilai',
-      emptyMessage: 'Belum ada nilai Literasi pada periode ini.',
-    ),
-    ChartPanel(
-      title: 'Tren nilai Numerasi kelas',
-      description:
-          'Rata-rata nilai Numerasi seluruh siswa per minggu pada $period. '
-          'Sumbu X = minggu penilaian, sumbu Y = nilai 0–100.',
-      points: weeklyChartPoints(data.trendPoints.numerasi),
-      xTitle: 'Minggu (tanggal awal)',
-      yTitle: 'Nilai rata-rata',
-      countLabel: 'nilai',
-      emptyMessage: 'Belum ada nilai Numerasi pada periode ini.',
-      tone: ChartTone.numerasi,
-    ),
     ChartPanel(
       title: 'Kehadiran mingguan kelas',
       description:

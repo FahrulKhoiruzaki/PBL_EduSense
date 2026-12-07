@@ -1,12 +1,12 @@
 {
-    "name": "edu_sense",
-    "short_name": "edu_sense",
+    "name": "EduSense · SDN 02 Pakunden",
+    "short_name": "EduSense",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
-    "orientation": "portrait-primary",
+    "background_color": "#FFFDFB",
+    "theme_color": "#80678C",
+    "description": "Sistem informasi sekolah SDN 02 Pakunden: website sekolah, portal orang tua, dan panel admin.",
+    "orientation": "any",
     "prefer_related_applications": false,
     "icons": [
         {

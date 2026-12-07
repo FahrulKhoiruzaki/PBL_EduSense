@@ -164,7 +164,11 @@ void main() {
     await _openStudent(t, guru: guru);
 
     expect(guru.studentReportCalls.last, ('5A', 1, null));
-    expect(find.text('82.5'), findsWidgets);
+    // Revisi final §3: kartu skor & grafik mingguan Literasi/Numerasi tidak lagi
+    // tampil di aplikasi guru — hanya di portal orang tua.
+    expect(find.text('Skor Literasi'), findsNothing);
+    expect(find.text('Skor Numerasi'), findsNothing);
+    expect(find.text('82.5'), findsNothing);
     expect(find.text('66.7%'), findsOneWidget);
     expect(find.text('1x'), findsOneWidget);
     // Angka karangan lama tidak boleh muncul.
@@ -182,9 +186,11 @@ void main() {
 
   testWidgets('student without data shows dashes and messages, not invented numbers', (t) async {
     await _openStudent(t, guru: FakeGuruRepository());
-    expect(find.text('—'), findsNWidgets(4));
+    // Tanpa data: Kehadiran & Terlambat tampil strip; kartu Literasi/Numerasi sudah
+    // tidak ada di aplikasi guru (revisi final §3).
+    expect(find.text('—'), findsNWidgets(2));
     expect(find.textContaining('Belum ada catatan absensi pada Semester Ganjil 2026/2027'), findsOneWidget);
-    expect(find.text('Belum ada nilai Literasi pada periode ini.'), findsOneWidget);
+    expect(find.text('Belum ada nilai Literasi pada periode ini.'), findsNothing);
     expect(errors, isEmpty);
   });
 

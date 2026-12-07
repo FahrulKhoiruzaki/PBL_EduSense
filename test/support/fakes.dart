@@ -989,9 +989,16 @@ class FakeGuruRepository implements GuruRepository {
   List<HistoryItem> studentHistory = const [];
   final studentReportCalls = <(String, int, int?)>[];
 
+  /// Riwayat rapor per siswa (mimetik pembatasan server): kunci (kelas, id siswa). Siswa tanpa
+  /// entri memakai [studentReport] (default kosong) — mirip backend yang selalu mengirim rapor
+  /// dengan riwayat yang sudah difilter per peran.
+  Map<(String, int), StudentReport> studentReports = const {};
+
   @override
   Future<StudentReport> fetchStudentReport(String classCode, int studentId, {int? periodId}) async {
     studentReportCalls.add((classCode, studentId, periodId));
+    final byStudent = studentReports[(classCode, studentId)];
+    if (byStudent != null) return byStudent;
     return studentReport ??
         StudentReport(
           studentId: studentId,
@@ -1026,6 +1033,19 @@ class FakeGuruRepository implements GuruRepository {
     classReportPeriods.add(periodId);
     return classReport ??
         ClassReport(period: periods.first, subjects: const [], students: const [], note: null);
+  }
+
+  /// Riwayat rata-rata kelas per periode; null = belum pernah dipanggil.
+  final classHistoryCalls = <String>[];
+
+  ClassHistory? classHistory;
+
+  @override
+  Future<ClassHistory> fetchClassReportHistory(String classCode) async {
+    classHistoryCalls.add(classCode);
+    final history = classHistory;
+    if (history != null) return history;
+    throw apiError('Riwayat kelas hanya untuk wali kelas.', type: ApiErrorType.unauthorized);
   }
 
   @override
@@ -1366,5 +1386,52 @@ class FakeAcademicAdminRepository implements AcademicAdminRepository {
           comparison: null,
           note: null,
         );
+  }
+
+  /// Laporan nilai admin: null = rapor kosong.
+  ClassReport? classReport;
+  ClassHistory? classHistory;
+  StudentReport? studentReport;
+
+  /// Pemanggilan endpoint laporan (untuk menguji reaktifitas UI admin).
+  final classReportCalls = <(String, int?)>[];
+  final classHistoryCalls = <String>[];
+  final studentReportCalls = <(String, int, int?)>[];
+
+  @override
+  Future<ClassReport> fetchClassReport(String classCode, {int? periodId}) async {
+    classReportCalls.add((classCode, periodId));
+    return classReport ??
+        ClassReport(period: periods.first, subjects: const [], students: const [], note: null);
+  }
+
+  @override
+  Future<ClassHistory> fetchClassHistory(String classCode) async {
+    classHistoryCalls.add(classCode);
+    return classHistory ?? const ClassHistory(periods: []);
+  }
+
+  @override
+  Future<StudentReport> fetchStudentReport(String classCode, int studentId, {int? periodId}) async {
+    studentReportCalls.add((classCode, studentId, periodId));
+    return studentReport ??
+      StudentReport(
+        studentId: studentId,
+        name: 'Siswa $studentId',
+        nis: null,
+        className: classCode,
+        period: periods.first,
+        literasi: null,
+        numerasi: null,
+        classification: null,
+        summary: const ReportSummary(
+            subjects: 0, complete: 0, incomplete: 0, notGraded: 0, noComponents: 0, average: null),
+        subjects: const [],
+        history: const [],
+        legacyGrades: 0,
+        attendance: AttendanceTally.fromJson(null),
+        trends: TrendSet.empty,
+        note: null,
+      );
   }
 }

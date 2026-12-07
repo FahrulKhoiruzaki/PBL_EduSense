@@ -55,20 +55,6 @@ class GradesScreen extends ConsumerWidget {
       banner: ref.watch(waliBannerProvider),
       children: [
         const PeriodSelector(),
-        TwoColumnGrid(
-          children: [
-            _AverageCard(
-              label: 'Literasi',
-              value: ref.watch(averageProvider(SubjectCategory.literasi)),
-              series: data.literasiTrend,
-            ),
-            _AverageCard(
-              label: 'Numerasi',
-              value: ref.watch(averageProvider(SubjectCategory.numerasi)),
-              series: data.numerasiTrend,
-            ),
-          ],
-        ),
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 12),
           child: Row(
@@ -128,29 +114,6 @@ class GradesScreen extends ConsumerWidget {
   }
 }
 
-class _AverageCard extends StatelessWidget {
-  const _AverageCard({required this.label, required this.value, required this.series});
-
-  final String label;
-  final int value;
-  final List<int> series;
-
-  @override
-  Widget build(BuildContext context) {
-    return CustomCard(
-      margin: EdgeInsets.zero,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Kick(label),
-          Text('$value', style: context.styleBig),
-          Sparkline(series, height: 30),
-        ],
-      ),
-    );
-  }
-}
-
 class GradeDetailScreen extends ConsumerStatefulWidget {
   const GradeDetailScreen({super.key, required this.gradeId});
 
@@ -199,7 +162,7 @@ class _GradeDetailScreenState extends ConsumerState<GradeDetailScreen> {
                       value: grade.componentName ?? 'Data lama (tanpa komponen)',
                       labelWidth: 96,
                     ),
-                    if (grade.category != null)
+                    if (isWali && grade.category != null)
                       DetailRow(label: 'Kategori', value: grade.category!.label, labelWidth: 96),
                     DetailRow(label: 'Penilaian', value: grade.assessment, labelWidth: 96),
                     DetailRow(label: 'Tanggal', value: formatDate(grade.date), labelWidth: 96),
@@ -487,7 +450,7 @@ class _GradeFormState extends ConsumerState<_GradeForm> {
           Padding(
             padding: const EdgeInsets.only(top: 4),
             child: Text(
-              'Komponen ini tidak dihitung untuk klasifikasi Literasi/Numerasi.',
+              'Komponen ini tidak dihitung untuk nilai akhir berbobot mapel.',
               style: context.styleCaption,
             ),
           ),
@@ -544,8 +507,9 @@ class _GradeFormState extends ConsumerState<_GradeForm> {
 }
 
 String _componentLabel(GradeComponent c) {
+  // Kategori (Literasi/Numerasi) hanya relevan untuk admin dan wali kelas;
+  // guru mapel cukup melihat nama komponen dan bobotnya.
   final parts = [
-    if (c.category != null) c.category!.label,
     if (c.weight != null) 'bobot ${formatScore(c.weight)}',
   ];
   return parts.isEmpty ? c.name : '${c.name} (${parts.join(', ')})';
