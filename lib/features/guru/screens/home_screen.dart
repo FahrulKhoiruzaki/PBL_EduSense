@@ -19,6 +19,7 @@ import 'notifications_screen.dart';
 import 'profile_screen.dart';
 import 'students_screen.dart';
 import 'class_screen.dart';
+import 'lesson_schedule_screen.dart';
 
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
@@ -78,6 +79,7 @@ class _HomeContent extends ConsumerWidget {
       ],
       ('Daftar Siswa', () => pushPage(context, const StudentsScreen())),
       ('Statistik', () => pushPage(context, const StatsScreen())),
+      ('Jadwal', () => pushPage(context, const LessonScheduleScreen())),
     ];
 
     return Column(

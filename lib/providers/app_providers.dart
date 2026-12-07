@@ -430,6 +430,27 @@ class ClassDataNotifier extends AsyncNotifier<ClassData> {
   Future<String?> addGrade(GradeInput input) =>
       _mutate(() => _repo.createGrade(classCode, input));
 
+  Future<String?> addGradesBatch(BatchGradeInput input) =>
+      _mutate(() => _repo.createGradesBatch(classCode, input));
+
+  Future<String?> importGradesExcel({
+    required int componentId,
+    required DateTime date,
+    required String assessment,
+    required String note,
+    required Uint8List fileBytes,
+    required String filename,
+  }) =>
+      _mutate(() => _repo.importGradesExcel(
+            classCode,
+            componentId: componentId,
+            date: date,
+            assessment: assessment,
+            note: note,
+            fileBytes: fileBytes,
+            filename: filename,
+          ));
+
   Future<String?> updateGrade(int gradeId, GradeInput input) =>
       _mutate(() => _repo.updateGrade(gradeId, input));
 

@@ -1,3 +1,4 @@
+import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -65,13 +66,15 @@ class _FaceRecognitionScreenState extends ConsumerState<FaceRecognitionScreen>
     }
   }
 
+  CameraLensDirection _lensDirection = CameraLensDirection.front;
+
   Future<void> _openCamera({bool keepPhase = false}) async {
     if (!keepPhase && _phase != _Phase.starting) {
       setState(() => _phase = _Phase.starting);
     }
     final camera = ref.read(faceCameraFactoryProvider)();
     try {
-      await camera.initialize();
+      await camera.initialize(preferred: _lensDirection);
     } on CameraUnavailable catch (e) {
       await camera.dispose();
       if (mounted) _fail(e.message);
@@ -85,6 +88,16 @@ class _FaceRecognitionScreenState extends ConsumerState<FaceRecognitionScreen>
       _camera = camera;
       if (_phase == _Phase.starting) _phase = _Phase.ready;
     });
+  }
+
+  Future<void> _switchCamera() async {
+    final camera = _camera;
+    _camera = null;
+    await camera?.dispose();
+    _lensDirection = _lensDirection == CameraLensDirection.front
+        ? CameraLensDirection.back
+        : CameraLensDirection.front;
+    await _openCamera(keepPhase: true);
   }
 
   void _fail(String message) => setState(() {
@@ -212,6 +225,20 @@ class _FaceRecognitionScreenState extends ConsumerState<FaceRecognitionScreen>
                           style: context.styleBold.copyWith(color: Colors.white, shadows: shadow),
                         ),
                       ],
+                    ),
+                  ),
+                ),
+              ),
+              SafeArea(
+                child: Align(
+                  alignment: Alignment.topRight,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(0, 4, 4, 0),
+                    child: IconButton(
+                      tooltip: 'Ganti kamera',
+                      color: Colors.white,
+                      icon: const Icon(Icons.flip_camera_ios),
+                      onPressed: _switchCamera,
                     ),
                   ),
                 ),

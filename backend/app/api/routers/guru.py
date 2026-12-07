@@ -1,7 +1,9 @@
+import io
 from datetime import date, datetime
 from decimal import Decimal
 
-from fastapi import APIRouter, Depends, Query, Response
+from fastapi import APIRouter, Depends, File, Form, Query, Response, UploadFile
+from openpyxl import load_workbook
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -27,6 +29,7 @@ from app.schemas.guru import (
     FinishOut,
     KelasDetailOut,
     KelasRingkasOut,
+    NilaiBatchIn,
     NilaiCreatedOut,
     NilaiIn,
 )
@@ -161,6 +164,147 @@ def create_grade(
     notification_service.notify_parent_of_grade(db, siswa, komponen.mapel.nama, nilai.id)
     db.commit()
     return NilaiCreatedOut(id=nilai.id)
+
+
+@router.post("/classes/{kode}/grades/batch", response_model=list[NilaiCreatedOut], status_code=201)
+def create_grades_batch(
+    kode: str,
+    body: NilaiBatchIn,
+    guru: Guru = Depends(get_current_guru),
+    db: Session = Depends(get_db),
+) -> list[NilaiCreatedOut]:
+    kelas = get_class(db, kode)
+    require_mapel(db, guru, kelas)
+    komponen = _component_for_grade(db, guru, kelas, body.komponen_id, body.tanggal)
+
+    siswa_by_id = {s.id: s for s in kelas.siswa}
+    created: list[tuple[Nilai, Siswa]] = []
+    for item in body.nilai:
+        siswa = siswa_by_id.get(item.siswa_id)
+        if siswa is None:
+            continue
+        nilai = Nilai(siswa_id=siswa.id, dicatat_oleh=guru.id)
+        nilai_obj = NilaiIn(
+            siswa_id=siswa.id,
+            komponen_id=komponen.id,
+            jenis_ujian=body.jenis_ujian,
+            nilai=item.nilai,
+            tanggal=body.tanggal,
+            catatan_guru=body.catatan_guru,
+        )
+        _apply_grade(nilai, nilai_obj, komponen)
+        db.add(nilai)
+        created.append((nilai, siswa))
+
+    if not created:
+        raise AppError(422, "Tidak ada nilai yang dapat disimpan.",
+                       errors={"nilai": "Pastikan siswa terdaftar di kelas ini."})
+
+    db.flush()
+    mapel_nama = komponen.mapel.nama
+    affected: list[tuple[int | None, int]] = []
+    for nilai, siswa in created:
+        db.refresh(nilai)
+        affected.append((nilai.periode_id, siswa.id))
+    grading_service.recompute_for_grades(db, affected)
+    db.commit()
+
+    for nilai, siswa in created:
+        notification_service.notify_parent_of_grade(db, siswa, mapel_nama, nilai.id)
+
+    return [NilaiCreatedOut(id=nilai.id) for nilai, _ in created]
+
+
+def _parse_excel_grades(file: UploadFile) -> list[tuple[str | None, str | None, int | None, str | None]]:
+    data = file.file.read()
+    wb = load_workbook(io.BytesIO(data), data_only=True)
+    ws = wb.active
+    rows: list[tuple[str | None, str | None, int | None, str | None]] = []
+    for row in ws.iter_rows(min_row=2, values_only=True):
+        if not row or all(v is None for v in row):
+            continue
+        nis = str(row[0]).strip() if len(row) > 0 and row[0] is not None else None
+        nama = str(row[1]).strip() if len(row) > 1 and row[1] is not None else None
+        nilai_raw = row[2] if len(row) > 2 else None
+        nilai: int | None = None
+        if nilai_raw is not None:
+            try:
+                nilai = int(round(float(nilai_raw)))
+            except (TypeError, ValueError):
+                nilai = None
+        keterangan = str(row[3]).strip() if len(row) > 3 and row[3] is not None else None
+        rows.append((nis, nama, nilai, keterangan))
+    return rows
+
+
+@router.post("/classes/{kode}/grades/import-excel", response_model=list[NilaiCreatedOut], status_code=201)
+def import_grades_excel(
+    kode: str,
+    file: UploadFile = File(...),
+    komponen_id: int = Form(...),
+    tanggal: date = Form(...),
+    jenis_ujian: str | None = Form(default=None),
+    catatan_guru: str | None = Form(default=None),
+    guru: Guru = Depends(get_current_guru),
+    db: Session = Depends(get_db),
+) -> list[NilaiCreatedOut]:
+    kelas = get_class(db, kode)
+    require_mapel(db, guru, kelas)
+    komponen = _component_for_grade(db, guru, kelas, komponen_id, tanggal)
+
+    siswa_by_nis = {s.nis: s for s in kelas.siswa if s.nis}
+    siswa_by_nama = {s.nama.lower(): s for s in kelas.siswa}
+
+    parsed = _parse_excel_grades(file)
+    if not parsed:
+        raise AppError(422, "File Excel kosong atau format tidak dikenal.",
+                       errors={"file": "Tidak ada data valid. Pastikan ada header NIS, Nama, Nilai."})
+
+    created: list[tuple[Nilai, Siswa]] = []
+    for nis, nama, nilai, keterangan in parsed:
+        siswa = None
+        if nis:
+            siswa = siswa_by_nis.get(nis)
+        if siswa is None and nama:
+            siswa = siswa_by_nama.get(nama.lower())
+        if siswa is None:
+            continue
+        if nilai is None or not (0 <= nilai <= 100):
+            continue
+
+        nilai_obj = Nilai(siswa_id=siswa.id, dicatat_oleh=guru.id)
+        _apply_grade(
+            nilai_obj,
+            NilaiIn(
+                siswa_id=siswa.id,
+                komponen_id=komponen.id,
+                jenis_ujian=jenis_ujian,
+                nilai=nilai,
+                tanggal=tanggal,
+                catatan_guru=(catatan_guru or "") + (" " + keterangan if keterangan else ""),
+            ),
+            komponen,
+        )
+        db.add(nilai_obj)
+        created.append((nilai_obj, siswa))
+
+    if not created:
+        raise AppError(422, "Tidak ada siswa yang cocok dengan data Excel.",
+                       errors={"file": "Pastikan NIS atau Nama siswa sesuai dengan kelas ini."})
+
+    db.flush()
+    mapel_nama = komponen.mapel.nama
+    affected: list[tuple[int | None, int]] = []
+    for nilai, siswa in created:
+        db.refresh(nilai)
+        affected.append((nilai.periode_id, siswa.id))
+    grading_service.recompute_for_grades(db, affected)
+    db.commit()
+
+    for nilai, siswa in created:
+        notification_service.notify_parent_of_grade(db, siswa, mapel_nama, nilai.id)
+
+    return [NilaiCreatedOut(id=nilai.id) for nilai, _ in created]
 
 
 def _grade_for_update(db: Session, guru: Guru, grade_id: int):

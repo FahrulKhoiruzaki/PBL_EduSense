@@ -10,6 +10,7 @@ import '../core/ml/face_embedder_provider.dart';
 import '../core/network/api_client.dart';
 import '../core/network/api_exception.dart';
 import '../features/orang_tua/data/parent_models.dart' show HistoryItem;
+import '../features/admin/data/lesson_schedule_models.dart';
 import '../models/academic_models.dart';
 import '../models/app_models.dart';
 import 'parent_repository.dart' show historyItemFromJson;
@@ -34,6 +35,29 @@ class GradeInput {
   final int value;
   final DateTime date;
   final String note;
+}
+
+class BatchGradeItem {
+  const BatchGradeItem({required this.studentId, required this.value});
+
+  final int studentId;
+  final int value;
+}
+
+class BatchGradeInput {
+  const BatchGradeInput({
+    required this.componentId,
+    required this.assessment,
+    required this.date,
+    required this.note,
+    required this.items,
+  });
+
+  final int componentId;
+  final String assessment;
+  final DateTime date;
+  final String note;
+  final List<BatchGradeItem> items;
 }
 
 /// Jumlah foto wajah yang sudah terdaftar untuk satu siswa dan batas maksimumnya.
@@ -105,9 +129,22 @@ abstract interface class GuruRepository {
 
   Future<void> createGrade(String classCode, GradeInput input);
 
+  Future<void> createGradesBatch(String classCode, BatchGradeInput input);
+
+  Future<int> importGradesExcel(String classCode, {
+    required int componentId,
+    required DateTime date,
+    required String assessment,
+    required String note,
+    required Uint8List fileBytes,
+    required String filename,
+  });
+
   Future<void> updateGrade(int gradeId, GradeInput input);
 
   Future<void> deleteGrade(int gradeId);
+
+  Future<List<LessonSchedule>> fetchLessonSchedules(String classCode, {int? day});
 
   Future<List<AppNotification>> fetchNotifications();
 
@@ -127,6 +164,7 @@ abstract final class GuruPaths {
   static String studentFace(String code, int id) => '/guru/classes/$code/students/$id/face';
   static String finishAttendance(String code) => '/guru/classes/$code/attendance/finish';
   static String createGrade(String code) => '/guru/classes/$code/grades';
+  static String createGradesBatch(String code) => '/guru/classes/$code/grades/batch';
   static String grade(int id) => '/guru/grades/$id';
   static const notifications = '/guru/notifications';
   static String notificationRead(int id) => '/guru/notifications/$id/read';
@@ -348,6 +386,43 @@ class ApiGuruRepository implements GuruRepository {
   }
 
   @override
+  Future<void> createGradesBatch(String classCode, BatchGradeInput input) async {
+    await _api.post(GuruPaths.createGradesBatch(classCode), body: {
+      'komponen_id': input.componentId,
+      'jenis_ujian': input.assessment,
+      'tanggal': isoDate(input.date),
+      'catatan_guru': input.note,
+      'nilai': [
+        for (final item in input.items)
+          {'siswa_id': item.studentId, 'nilai': item.value},
+      ],
+    });
+  }
+
+  @override
+  Future<int> importGradesExcel(String classCode, {
+    required int componentId,
+    required DateTime date,
+    required String assessment,
+    required String note,
+    required Uint8List fileBytes,
+    required String filename,
+  }) async {
+    final form = FormData.fromMap({
+      'komponen_id': componentId,
+      'tanggal': isoDate(date),
+      'jenis_ujian': assessment,
+      'catatan_guru': note,
+      'file': MultipartFile.fromBytes(fileBytes, filename: filename),
+    });
+    final response = await _api.postObject(
+      '/guru/classes/$classCode/grades/import-excel',
+      body: form,
+    );
+    return (response as List<dynamic>).length;
+  }
+
+  @override
   Future<void> updateGrade(int gradeId, GradeInput input) async {
     await _api.put(GuruPaths.grade(gradeId), body: _gradeBody(input));
   }
@@ -356,6 +431,13 @@ class ApiGuruRepository implements GuruRepository {
   Future<void> deleteGrade(int gradeId) async {
     await _api.delete(GuruPaths.grade(gradeId));
   }
+
+  @override
+  Future<List<LessonSchedule>> fetchLessonSchedules(String classCode, {int? day}) async => [
+    for (final r in await _api.getList('/lesson-schedule/classes/$classCode',
+        query: day == null ? null : {'hari': day}))
+      LessonSchedule.fromJson(r),
+  ];
 
   @override
   Future<List<AppNotification>> fetchNotifications() async {

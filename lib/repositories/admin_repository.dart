@@ -7,6 +7,7 @@ import '../core/formatters.dart';
 import '../core/network/api_client.dart';
 import '../features/admin/data/admin_models.dart';
 import '../features/admin/data/cms_models.dart';
+import '../features/admin/data/lesson_schedule_models.dart';
 
 typedef Credentials = ({String email, String password});
 
@@ -117,6 +118,16 @@ abstract interface class AdminRepository {
 
   /// Mengunggah gambar dan mengembalikan alamat relatifnya (`/media/<nama>`).
   Future<String> uploadMedia({required String filename, required Uint8List bytes});
+
+  // Jadwal Pelajaran
+
+  Future<List<LessonSchedule>> fetchLessonSchedules(String classCode, {int? day});
+
+  Future<LessonSchedule> createLessonSchedule(LessonSchedule schedule);
+
+  Future<LessonSchedule> updateLessonSchedule(int id, LessonSchedule schedule);
+
+  Future<void> deleteLessonSchedule(int id);
 }
 
 abstract final class CmsPaths {
@@ -481,6 +492,26 @@ class ApiAdminRepository implements AdminRepository {
       body: FormData.fromMap({'file': MultipartFile.fromBytes(bytes, filename: filename)}),
     );
     return json['url'] as String;
+  }
+
+  @override
+  Future<List<LessonSchedule>> fetchLessonSchedules(String classCode, {int? day}) async => [
+    for (final r in await _api.getList('/lesson-schedule/admin/classes/$classCode',
+        query: day == null ? null : {'hari': day}))
+      LessonSchedule.fromJson(r),
+  ];
+
+  @override
+  Future<LessonSchedule> createLessonSchedule(LessonSchedule schedule) async =>
+      LessonSchedule.fromJson(await _api.postObject('/lesson-schedule/admin', body: schedule.toJson()));
+
+  @override
+  Future<LessonSchedule> updateLessonSchedule(int id, LessonSchedule schedule) async =>
+      LessonSchedule.fromJson(await _api.putObject('/lesson-schedule/admin/$id', body: schedule.toJson()));
+
+  @override
+  Future<void> deleteLessonSchedule(int id) async {
+    await _api.delete('/lesson-schedule/admin/$id');
   }
 
   List<JsonMap> _asList(Object? data) => [for (final r in data as List<dynamic>) r as JsonMap];

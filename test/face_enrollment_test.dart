@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:camera/camera.dart';
 import 'package:dio/dio.dart';
 import 'package:edu_sense/core/camera.dart';
 import 'package:edu_sense/core/media_picker.dart';
@@ -42,7 +43,12 @@ class _Adapter implements HttpClientAdapter {
 
 class _NoCamera implements FaceCamera {
   @override
-  Future<void> initialize() async => throw const CameraUnavailable();
+  CameraLensDirection get lensDirection => CameraLensDirection.front;
+
+  @override
+  Future<void> initialize({CameraLensDirection preferred = CameraLensDirection.front}) async {
+    throw const CameraUnavailable();
+  }
 
   @override
   Widget buildPreview(BuildContext context) => const SizedBox.shrink();
@@ -58,7 +64,10 @@ class _FakeCamera implements FaceCamera {
   var captures = 0;
 
   @override
-  Future<void> initialize() async {}
+  CameraLensDirection get lensDirection => CameraLensDirection.front;
+
+  @override
+  Future<void> initialize({CameraLensDirection preferred = CameraLensDirection.front}) async {}
 
   @override
   Widget buildPreview(BuildContext context) => const SizedBox.expand();

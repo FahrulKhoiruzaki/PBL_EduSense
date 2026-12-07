@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -75,6 +76,7 @@ class _FaceEnrollCaptureScreenState extends ConsumerState<FaceEnrollCaptureScree
   FaceCamera? _camera;
   var _cameraStarting = true;
   var _cameraMessage = '';
+  CameraLensDirection _lensDirection = CameraLensDirection.front;
   var _busy = false;
   var _releasedForPause = false;
   FaceEnrollment? _status;
@@ -146,7 +148,7 @@ class _FaceEnrollCaptureScreenState extends ConsumerState<FaceEnrollCaptureScree
     });
     final camera = ref.read(faceCameraFactoryProvider)();
     try {
-      await camera.initialize();
+      await camera.initialize(preferred: _lensDirection);
     } on CameraUnavailable catch (e) {
       await camera.dispose();
       if (mounted) {
@@ -165,6 +167,16 @@ class _FaceEnrollCaptureScreenState extends ConsumerState<FaceEnrollCaptureScree
       _camera = camera;
       _cameraStarting = false;
     });
+  }
+
+  Future<void> _switchCamera() async {
+    final camera = _camera;
+    _camera = null;
+    await camera?.dispose();
+    _lensDirection = _lensDirection == CameraLensDirection.front
+        ? CameraLensDirection.back
+        : CameraLensDirection.front;
+    await _openCamera();
   }
 
   Future<void> _loadStatus() async {
@@ -470,6 +482,18 @@ class _FaceEnrollCaptureScreenState extends ConsumerState<FaceEnrollCaptureScree
                       fit: StackFit.expand,
                       children: [
                         camera.buildPreview(context),
+                        Align(
+                          alignment: Alignment.topRight,
+                          child: Padding(
+                            padding: const EdgeInsets.all(8),
+                            child: IconButton(
+                              tooltip: 'Ganti kamera',
+                              color: Colors.white,
+                              icon: const Icon(Icons.flip_camera_ios),
+                              onPressed: _switchCamera,
+                            ),
+                          ),
+                        ),
                         if (_flash != null) _flashOverlay(_flash!),
                         if (_auto)
                           Align(

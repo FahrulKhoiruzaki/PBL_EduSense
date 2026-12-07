@@ -1,0 +1,1 @@
+D:/laragon/bin/postgresql/postgresql/bin/postgres.exe "-D" ".pgdata" "-p" "15432" "-h" "127.0.0.1"

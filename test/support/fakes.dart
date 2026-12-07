@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:edu_sense/core/network/api_exception.dart';
 import 'package:edu_sense/features/admin/data/admin_models.dart';
 import 'package:edu_sense/features/admin/data/cms_models.dart';
+import 'package:edu_sense/features/admin/data/lesson_schedule_models.dart';
 import 'package:edu_sense/features/orang_tua/data/parent_models.dart';
 import 'package:edu_sense/models/academic_models.dart';
 import 'package:edu_sense/models/app_models.dart';
@@ -552,6 +553,18 @@ class FakeAdminRepository implements AdminRepository {
     uploads.add((filename, bytes));
     return '/media/upload-${uploads.length}.jpg';
   }
+
+  @override
+  Future<List<LessonSchedule>> fetchLessonSchedules(String classCode, {int? day}) async => const [];
+
+  @override
+  Future<LessonSchedule> createLessonSchedule(LessonSchedule schedule) async => schedule;
+
+  @override
+  Future<LessonSchedule> updateLessonSchedule(int id, LessonSchedule schedule) async => schedule;
+
+  @override
+  Future<void> deleteLessonSchedule(int id) async {}
 }
 
 class FakeParentRepository implements ParentRepository {
@@ -1122,10 +1135,26 @@ class FakeGuruRepository implements GuruRepository {
   Future<void> createGrade(String classCode, GradeInput input) async => createdGrades.add(input);
 
   @override
+  Future<void> createGradesBatch(String classCode, BatchGradeInput input) async {}
+
+  @override
+  Future<int> importGradesExcel(String classCode, {
+    required int componentId,
+    required DateTime date,
+    required String assessment,
+    required String note,
+    required Uint8List fileBytes,
+    required String filename,
+  }) async => 0;
+
+  @override
   Future<void> updateGrade(int gradeId, GradeInput input) async {}
 
   @override
   Future<void> deleteGrade(int gradeId) async {}
+
+  @override
+  Future<List<LessonSchedule>> fetchLessonSchedules(String classCode, {int? day}) async => const [];
 
   @override
   Future<List<AppNotification>> fetchNotifications() async => const [];

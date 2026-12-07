@@ -20,6 +20,7 @@ import 'admin_dashboard_screen.dart';
 import 'admin_settings_screen.dart';
 import 'class_management_screen.dart';
 import 'classification_admin_screen.dart';
+import 'lesson_schedule_admin_screen.dart';
 import 'cms_faq_contact_screen.dart';
 import 'cms_facilities_activities_screen.dart';
 import 'cms_home_text_screen.dart';
@@ -433,6 +434,7 @@ class _AdminContent extends ConsumerWidget {
     final website = switch (menu) {
       AdminMenu.periode => const AcademicPeriodsScreen(),
       AdminMenu.mapel => const SubjectsScreen(),
+      AdminMenu.jadwal => const LessonScheduleAdminScreen(),
       AdminMenu.komponen => const GradeComponentsScreen(),
       AdminMenu.klasifikasi => const ClassificationAdminScreen(),
       AdminMenu.laporan => const AcademicReportsScreen(),
@@ -520,6 +522,7 @@ extension AdminMenuIcon on AdminMenu {
     AdminMenu.kelas => Icons.school_outlined,
     AdminMenu.periode => Icons.date_range_outlined,
     AdminMenu.mapel => Icons.menu_book_outlined,
+    AdminMenu.jadwal => Icons.schedule_outlined,
     AdminMenu.komponen => Icons.fact_check_outlined,
     AdminMenu.klasifikasi => Icons.bar_chart_outlined,
     AdminMenu.laporan => Icons.insights_outlined,
