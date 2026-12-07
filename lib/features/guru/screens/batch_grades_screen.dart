@@ -1,8 +1,13 @@
+import 'dart:io';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/network/api_exception.dart';
 import '../../../core/formatters.dart';
 import '../../../core/theme.dart';
 import '../../../models/academic_models.dart';
@@ -133,6 +138,27 @@ class _BatchGradesScreenState extends ConsumerState<BatchGradesScreen> {
     if (mounted) Navigator.of(context).pop();
   }
 
+  Future<void> _downloadTemplate() async {
+    setState(() => _saving = true);
+    try {
+      final classCode = ref.read(selectedClassProvider);
+      final bytes = await ref.read(guruRepositoryProvider).downloadGradeTemplate(classCode);
+      final tempDir = await getTemporaryDirectory();
+      final file = File('${tempDir.path}${Platform.pathSeparator}template_nilai_$classCode.xlsx');
+      await file.writeAsBytes(bytes);
+      await Share.shareXFiles(
+        [XFile(file.path)],
+        text: 'Template nilai kelas $classCode',
+      );
+    } on ApiException catch (e) {
+      if (mounted) AppToast.show(e.message);
+    } catch (e) {
+      if (mounted) AppToast.show('Gagal mengunduh template.');
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
   void _onValueChanged(int studentId, String text) {
     if (text.isNotEmpty) {
       final value = int.tryParse(text.trim());
@@ -191,6 +217,12 @@ class _BatchGradesScreenState extends ConsumerState<BatchGradesScreen> {
                     variant: ButtonVariant.outline,
                     expanded: true,
                     onPressed: _saving ? null : _uploadExcel,
+                  ),
+                  CustomButton(
+                    label: _saving ? 'Mengunduh…' : 'Download Template Excel',
+                    variant: ButtonVariant.outline,
+                    expanded: true,
+                    onPressed: _saving ? null : _downloadTemplate,
                   ),
                 ],
               ],

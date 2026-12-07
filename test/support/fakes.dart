@@ -1148,6 +1148,9 @@ class FakeGuruRepository implements GuruRepository {
   }) async => 0;
 
   @override
+  Future<Uint8List> downloadGradeTemplate(String classCode) async => Uint8List(0);
+
+  @override
   Future<void> updateGrade(int gradeId, GradeInput input) async {}
 
   @override
