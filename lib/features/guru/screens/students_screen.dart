@@ -15,11 +15,12 @@ class StudentsScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final cls = ref.watch(selectedClassProvider);
+    final isWali = ref.watch(isWaliProvider);
     final filter = ref.watch(filterProvider(Scopes.students));
     final list = ref.watch(studentListProvider);
 
     return ScreenScaffold(
-      title: 'Siswa · Kelas $cls',
+      title: '${isWali ? 'Siswa' : 'Daftar Siswa'} · Kelas $cls',
       children: [
         const SearchField(scope: Scopes.students, hint: 'Cari siswa'),
         FilterChips(
@@ -28,7 +29,8 @@ class StudentsScreen extends ConsumerWidget {
             for (final k in Classification.values) (k.code, k.label),
           ],
           selected: filter,
-          onSelected: (v) => ref.read(filterProvider(Scopes.students).notifier).set(v),
+          onSelected: (v) =>
+              ref.read(filterProvider(Scopes.students).notifier).set(v),
         ),
         CustomCard(
           child: list.isEmpty
@@ -38,9 +40,10 @@ class StudentsScreen extends ConsumerWidget {
                     for (final e in list)
                       PersonRow(
                         name: e.student.name,
-                        subtitle:
-                            'Kelas $cls · Kehadiran ${e.student.status == AttendanceStatus.alpa ? 78 : 88 + e.index % 12}%',
-                        trailing: StatusBadge.classification(e.student.classification),
+                        subtitle: 'Kelas $cls',
+                        trailing: StatusBadge.classification(
+                          e.student.classification,
+                        ),
                         onTap: () => pushPage(
                           context,
                           StudentDetailScreen(studentIndex: e.index),

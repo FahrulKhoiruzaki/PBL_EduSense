@@ -1,0 +1,116 @@
+import 'package:edu_sense/core/theme.dart';
+import 'package:edu_sense/features/guru/screens/main_layout.dart';
+import 'package:edu_sense/models/app_models.dart';
+import 'package:edu_sense/providers/app_providers.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'support/test_env.dart';
+
+void main() {
+  final errors = captureErrors();
+
+  testWidgets('Wali Kelas keeps its original three-tab navigation', (
+    tester,
+  ) async {
+    await prepareFonts();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          teacherRoleProvider.overrideWithValue(TeacherRole.waliKelas),
+        ],
+        child: MaterialApp(theme: AppTheme.light, home: const MainLayout()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(BottomNavigationBar), findsOneWidget);
+    expect(find.byType(NavigationBar), findsNothing);
+    expect(find.text('Home'), findsOneWidget);
+    expect(find.text('Hadir'), findsOneWidget);
+    expect(find.text('Kelas'), findsOneWidget);
+    expect(errors, isEmpty);
+  });
+
+  testWidgets(
+    'teacher navigation keeps its tabs and changes the selected tab',
+    (tester) async {
+      await prepareFonts();
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(theme: AppTheme.light, home: const MainLayout()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(NavigationBar), findsOneWidget);
+      expect(
+        tester
+            .widgetList<NavigationDestination>(
+              find.byType(NavigationDestination),
+            )
+            .map((destination) => destination.label)
+            .toList(),
+        ['Home', 'Jadwal', 'Absen', 'Kelas'],
+      );
+      final navigationElement = tester.element(find.byType(NavigationBar));
+      expect(Theme.of(navigationElement).brightness, Brightness.dark);
+      expect(
+        Theme.of(navigationElement).scaffoldBackgroundColor,
+        AppColors.guruMapelDark.bg,
+      );
+      expect(
+        tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
+        0,
+      );
+
+      await tester.tap(
+        find.descendant(
+          of: find.byType(NavigationBar),
+          matching: find.text('Jadwal'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Jadwal Pelajaran'), findsOneWidget);
+      expect(find.text('Pilih kelas terlebih dahulu.'), findsOneWidget);
+      expect(find.text('Senin'), findsWidgets);
+      expect(find.text('Sabtu'), findsOneWidget);
+
+      await tester.tap(
+        find.descendant(
+          of: find.byType(NavigationBar),
+          matching: find.text('Absen'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Pilih Kelas'), findsOneWidget);
+      expect(find.text('Belum ada kelas yang ditugaskan.'), findsOneWidget);
+
+      await tester.tap(
+        find.descendant(
+          of: find.byType(NavigationBar),
+          matching: find.text('Absen'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
+        2,
+      );
+
+      await tester.tap(
+        find.descendant(
+          of: find.byType(NavigationBar),
+          matching: find.text('Kelas'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
+        3,
+      );
+      expect(errors, isEmpty);
+    },
+  );
+}

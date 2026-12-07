@@ -8,7 +8,8 @@ import 'avatar.dart';
 import 'custom_card.dart';
 import 'status_badge.dart';
 
-InlineSpan iconSpan(IconData icon, Color color, {double size = 12}) => WidgetSpan(
+InlineSpan iconSpan(IconData icon, Color color, {double size = 12}) =>
+    WidgetSpan(
       alignment: PlaceholderAlignment.middle,
       child: Icon(icon, size: size, color: color),
     );
@@ -38,10 +39,16 @@ class ScreenScaffold extends StatelessWidget {
       body: SafeArea(
         bottom: false,
         child: ListView(
-          padding: EdgeInsets.fromLTRB(16, hasBar && banner == null ? 8 : 16, 16, 24),
+          padding: EdgeInsets.fromLTRB(
+            16,
+            hasBar && banner == null ? 8 : 16,
+            16,
+            24,
+          ),
           children: [
             if (banner != null) InfoBanner(banner!),
-            if (hasBar) ScreenBar(title: title, icon: barIcon, tooltip: barTooltip),
+            if (hasBar)
+              ScreenBar(title: title, icon: barIcon, tooltip: barTooltip),
             ...children,
           ],
         ),
@@ -77,7 +84,15 @@ class ScreenBar extends StatelessWidget {
               icon: Icon(icon, size: 22),
               onPressed: () => Navigator.of(context).maybePop(),
             ),
-            if (title != null) Text(title!, style: context.styleBold),
+            if (title != null)
+              Expanded(
+                child: Text(
+                  title!,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: context.styleBold,
+                ),
+              ),
           ],
         ),
       ),
@@ -102,7 +117,11 @@ class Kick extends StatelessWidget {
 }
 
 class RowList extends StatelessWidget {
-  const RowList({super.key, required this.children, this.dividerBeforeFirst = false});
+  const RowList({
+    super.key,
+    required this.children,
+    this.dividerBeforeFirst = false,
+  });
 
   final List<Widget> children;
   final bool dividerBeforeFirst;
@@ -211,7 +230,12 @@ class NavRow extends StatelessWidget {
 }
 
 class DetailRow extends StatelessWidget {
-  const DetailRow({super.key, required this.label, required this.value, this.labelWidth});
+  const DetailRow({
+    super.key,
+    required this.label,
+    required this.value,
+    this.labelWidth,
+  });
 
   final String label;
   final String value;
@@ -362,7 +386,11 @@ class EmptyState extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 28),
       child: Center(
-        child: Text(message, style: context.styleMuted, textAlign: TextAlign.center),
+        child: Text(
+          message,
+          style: context.styleMuted,
+          textAlign: TextAlign.center,
+        ),
       ),
     );
   }
@@ -388,7 +416,10 @@ class ProgressBar extends StatelessWidget {
               Positioned.fill(child: ColoredBox(color: c.mi)),
               FractionallySizedBox(
                 widthFactor: (percent / 100).clamp(0, 1),
-                child: ColoredBox(color: c.primary, child: const SizedBox.expand()),
+                child: ColoredBox(
+                  color: c.primary,
+                  child: const SizedBox.expand(),
+                ),
               ),
             ],
           ),
@@ -410,7 +441,11 @@ class DistributionBar extends StatelessWidget {
       Classification.mahir: ColoredBox(color: c.primary),
       Classification.cukup: ColoredBox(color: c.lavender),
       Classification.perlu: CustomPaint(
-        painter: StripePainter(base: c.amber.withAlpha(90), stripe: c.amber, period: 4),
+        painter: StripePainter(
+          base: c.amber.withAlpha(90),
+          stripe: c.amber,
+          period: 4,
+        ),
       ),
     };
     final segments = [
@@ -506,12 +541,20 @@ class Sparkline extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.colors;
     if (values.isEmpty) {
-      return AspectRatio(aspectRatio: 300 / height, child: const SizedBox.shrink());
+      return AspectRatio(
+        aspectRatio: 300 / height,
+        child: const SizedBox.shrink(),
+      );
     }
     return AspectRatio(
       aspectRatio: 300 / height,
       child: CustomPaint(
-        painter: _SparklinePainter(values: values, height: height, line: c.primary, base: c.si),
+        painter: _SparklinePainter(
+          values: values,
+          height: height,
+          line: c.primary,
+          base: c.si,
+        ),
       ),
     );
   }
@@ -568,11 +611,19 @@ class _SparklinePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_SparklinePainter old) =>
-      old.values != values || old.height != height || old.line != line || old.base != base;
+      old.values != values ||
+      old.height != height ||
+      old.line != line ||
+      old.base != base;
 }
 
 class TimelineEntry extends StatelessWidget {
-  const TimelineEntry({super.key, required this.date, required this.title, required this.description});
+  const TimelineEntry({
+    super.key,
+    required this.date,
+    required this.title,
+    required this.description,
+  });
 
   final String date;
   final String title;
@@ -617,7 +668,9 @@ class TwoColumnGrid extends StatelessWidget {
                 Expanded(child: children[i]),
                 SizedBox(width: spacing),
                 Expanded(
-                  child: i + 1 < children.length ? children[i + 1] : const SizedBox(),
+                  child: i + 1 < children.length
+                      ? children[i + 1]
+                      : const SizedBox(),
                 ),
               ],
             ),
@@ -723,7 +776,9 @@ class ClassPill extends ConsumerWidget {
                   children: [
                     Text(
                       'Kelas $cls',
-                      style: context.styleBold.copyWith(fontWeight: FontWeight.w600),
+                      style: context.styleBold.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                     const SizedBox(width: 2),
                     const Icon(Icons.keyboard_arrow_down, size: 20),
@@ -744,7 +799,9 @@ void showClassPicker(BuildContext context) {
     useRootNavigator: true,
     isScrollControlled: true,
     barrierColor: const Color(0x8029272D),
-    constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.88),
+    constraints: BoxConstraints(
+      maxHeight: MediaQuery.sizeOf(context).height * 0.88,
+    ),
     builder: (_) => const _ClassPickerSheet(),
   );
 }

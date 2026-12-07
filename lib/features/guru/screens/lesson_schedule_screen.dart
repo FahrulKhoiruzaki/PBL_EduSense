@@ -20,9 +20,39 @@ class LessonScheduleScreen extends ConsumerWidget {
     return ScreenScaffold(
       title: 'Jadwal Pelajaran',
       children: [
-        Text('Kelas $cls', style: context.styleSoft),
-        const SizedBox(height: 12),
-        _DaySelector(selected: day, onSelected: (v) => ref.read(_dayProvider.notifier).set(v)),
+        CustomCard(
+          margin: const EdgeInsets.only(bottom: 16),
+          child: Row(
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: context.colors.primarySoft,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Icon(Icons.calendar_month, color: context.colors.accent),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      cls.isEmpty ? 'Belum ada kelas dipilih' : 'Kelas $cls',
+                      style: context.styleH2,
+                    ),
+                    Text(scheduleDayLabel(day), style: context.styleCaption),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        _DaySelector(
+          selected: day,
+          onSelected: (v) => ref.read(_dayProvider.notifier).set(v),
+        ),
         const SizedBox(height: 16),
         if (cls.isNotEmpty)
           _ScheduleList(classCode: cls, day: day)
@@ -70,19 +100,64 @@ class _ScheduleList extends ConsumerWidget {
       onRetry: () => ref.invalidate(_scheduleProvider((classCode, day))),
       builder: (items) {
         if (items.isEmpty) {
-          return const CustomCard(child: EmptyState('Tidak ada jadwal untuk hari ini.'));
+          return const CustomCard(
+            child: EmptyState('Tidak ada jadwal untuk hari ini.'),
+          );
         }
         return CustomCard(
-          child: RowList(
+          child: Column(
             children: [
-              for (final item in items)
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text('${item.startTime} – ${item.endTime}', style: context.styleBold),
-                  subtitle: Text(
-                    '${item.subjectName ?? '-'} · ${item.teacherName ?? '-'} · ${item.room.isEmpty ? 'Ruangan -' : item.room}',
-                  ),
+              for (var i = 0; i < items.length; i++) ...[
+                if (i > 0) Divider(height: 20, color: context.colors.mi),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      constraints: const BoxConstraints(minWidth: 84),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: context.colors.primarySoft,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        '${items[i].startTime}\n${items[i].endTime}',
+                        textAlign: TextAlign.center,
+                        style: context.styleCaption.copyWith(
+                          color: context.colors.accent,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            items[i].subjectName ??
+                                'Mata pelajaran belum ditentukan',
+                            style: context.styleBold,
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            [
+                              if (items[i].teacherName?.isNotEmpty ?? false)
+                                items[i].teacherName!,
+                              items[i].room.isEmpty
+                                  ? 'Ruangan belum ditentukan'
+                                  : items[i].room,
+                            ].join(' · '),
+                            style: context.styleCaption,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
+              ],
             ],
           ),
         );
@@ -95,10 +170,17 @@ final _dayProvider = NotifierProvider<_DayNotifier, int>(_DayNotifier.new);
 
 class _DayNotifier extends Notifier<int> {
   @override
-  int build() => 1;
+  int build() {
+    final weekday = ref.watch(todayProvider).weekday;
+    return weekday == DateTime.sunday ? DateTime.monday : weekday;
+  }
+
   void set(int v) => state = v;
 }
 
-final _scheduleProvider = FutureProvider.autoDispose.family<List<LessonSchedule>, (String, int)>(
-  (ref, args) => ref.watch(guruRepositoryProvider).fetchLessonSchedules(args.$1, day: args.$2),
-);
+final _scheduleProvider = FutureProvider.autoDispose
+    .family<List<LessonSchedule>, (String, int)>(
+      (ref, args) => ref
+          .watch(guruRepositoryProvider)
+          .fetchLessonSchedules(args.$1, day: args.$2),
+    );

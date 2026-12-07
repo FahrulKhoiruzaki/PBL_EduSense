@@ -24,6 +24,7 @@ class AttendancePickerScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final classes = ref.watch(myClassesProvider);
+    final isWali = ref.watch(isWaliProvider);
     final summaryAsync = ref.watch(classSummariesProvider);
     final summaries = ref.watch(classSummaryMapProvider);
 
@@ -31,12 +32,14 @@ class AttendancePickerScreen extends ConsumerWidget {
       return const ScreenScaffold(children: [LoadingList()]);
     }
     if (summaryAsync.hasError && !summaryAsync.hasValue) {
-      return ScreenScaffold(children: [
-        ErrorRetry(
-          error: summaryAsync.error!,
-          onRetry: () => ref.invalidate(classSummariesProvider),
-        ),
-      ]);
+      return ScreenScaffold(
+        children: [
+          ErrorRetry(
+            error: summaryAsync.error!,
+            onRetry: () => ref.invalidate(classSummariesProvider),
+          ),
+        ],
+      );
     }
     return ScreenScaffold(
       children: [
@@ -44,51 +47,116 @@ class AttendancePickerScreen extends ConsumerWidget {
         const SizedBox(height: 4),
         Padding(
           padding: const EdgeInsets.only(bottom: 12),
-          child: Text('Pilih kelas yang akan melakukan absensi.', style: context.styleMuted),
+          child: Text(
+            'Pilih kelas yang akan melakukan absensi.',
+            style: context.styleMuted,
+          ),
         ),
-        CustomCard(
-          child: RowList(
-            children: [
-              for (final code in classes)
-                InkWell(
-                  onTap: () {
-                    ref.read(selectedClassProvider.notifier).select(code);
-                    pushPage(context, const AttendanceClassScreen());
-                  },
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(minHeight: 48),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 10),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text('Kelas $code', style: context.styleBold),
-                                if (summaries[code] != null)
-                                  Text(
-                                    '${summaries[code]!.studentCount} siswa',
-                                    style: context.styleCaption,
-                                  ),
-                              ],
+        if (isWali)
+          CustomCard(
+            child: RowList(
+              children: [
+                for (final code in classes)
+                  InkWell(
+                    onTap: () {
+                      ref.read(selectedClassProvider.notifier).select(code);
+                      pushPage(context, const AttendanceClassScreen());
+                    },
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 48),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 10),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text('Kelas $code', style: context.styleBold),
+                                  if (summaries[code] != null)
+                                    Text(
+                                      '${summaries[code]!.studentCount} siswa',
+                                      style: context.styleCaption,
+                                    ),
+                                ],
+                              ),
                             ),
-                          ),
-                          if (summaries[code] != null)
-                            Text(
-                              '${summaries[code]!.attendancePercent}% hadir',
-                              style: context.styleBold,
+                            if (summaries[code] != null)
+                              Text(
+                                '${summaries[code]!.attendancePercent}% hadir',
+                                style: context.styleBold,
+                              ),
+                            const SizedBox(width: 8),
+                            Icon(
+                              Icons.chevron_right,
+                              size: 20,
+                              color: context.colors.ink,
                             ),
-                          const SizedBox(width: 8),
-                          Icon(Icons.chevron_right, size: 20, color: context.colors.ink),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   ),
-                ),
-            ],
-          ),
-        ),
+              ],
+            ),
+          )
+        else if (classes.isEmpty)
+          const CustomCard(
+            child: EmptyState('Belum ada kelas yang ditugaskan.'),
+          )
+        else
+          for (final code in classes)
+            CustomCard(
+              onTap: () {
+                ref.read(selectedClassProvider.notifier).select(code);
+                pushPage(context, const AttendanceClassScreen());
+              },
+              child: Row(
+                children: [
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: context.colors.primarySoft,
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Icon(
+                      Icons.groups_outlined,
+                      color: context.colors.accent,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Kelas $code', style: context.styleBold),
+                        if (summaries[code] != null)
+                          Text(
+                            '${summaries[code]!.studentCount} siswa',
+                            style: context.styleCaption,
+                          ),
+                      ],
+                    ),
+                  ),
+                  if (summaries[code] != null)
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Text(
+                          '${summaries[code]!.attendancePercent}%',
+                          style: context.styleBold.copyWith(
+                            color: context.colors.success,
+                          ),
+                        ),
+                        Text('hadir', style: context.styleCaption),
+                      ],
+                    ),
+                  const SizedBox(width: 8),
+                  Icon(Icons.chevron_right, size: 20, color: context.colors.st),
+                ],
+              ),
+            ),
       ],
     );
   }
@@ -111,12 +179,15 @@ class AttendanceClassScreen extends ConsumerWidget {
       return const ScreenScaffold(backBar: true, children: [LoadingList()]);
     }
     if (async.hasError && !async.hasValue) {
-      return ScreenScaffold(backBar: true, children: [
-        ErrorRetry(
-          error: async.error!,
-          onRetry: () => ref.invalidate(classDataAsyncProvider(cls)),
-        ),
-      ]);
+      return ScreenScaffold(
+        backBar: true,
+        children: [
+          ErrorRetry(
+            error: async.error!,
+            onRetry: () => ref.invalidate(classDataAsyncProvider(cls)),
+          ),
+        ],
+      );
     }
 
     return ScreenScaffold(
@@ -139,33 +210,38 @@ class AttendanceClassScreen extends ConsumerWidget {
               FiveStats(summary, topMargin: 0),
               ProgressBar(percent: summary.percent),
               const SizedBox(height: 6),
-              Text('${summary.percent}% kehadiran', style: context.styleCaption),
+              Text(
+                '${summary.percent}% kehadiran',
+                style: context.styleCaption,
+              ),
             ],
           ),
         ),
         if (!isWali) ...[
           CustomCard(
-            dark: true,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Kick('Face Recognition', color: AppColors.onDarkCardMuted),
+                const Kick('Face Recognition'),
                 Text(
                   'Catat kehadiran siswa menggunakan pengenalan wajah.',
-                  style: context.styleH2.copyWith(color: AppColors.onDarkCard),
+                  style: context.styleH2,
                 ),
                 const SizedBox(height: 14),
                 CustomButton(
                   label: 'Mulai Face Recognition',
                   expanded: true,
-                  onDark: true,
                   onPressed: () {
                     final granted = ref.read(cameraPermissionProvider);
                     Navigator.of(context, rootNavigator: true).push(
                       MaterialPageRoute<void>(
-                        builder: (routeContext) => FaceRecognitionScreen(
-                          startAtPermission: !granted,
-                          onManualInput: () => showManualAttendanceSheet(routeContext, ref),
+                        builder: (routeContext) => Theme(
+                          data: Theme.of(context),
+                          child: FaceRecognitionScreen(
+                            startAtPermission: !granted,
+                            onManualInput: () =>
+                                showManualAttendanceSheet(routeContext, ref),
+                          ),
                         ),
                       ),
                     );
@@ -198,8 +274,9 @@ class AttendanceClassScreen extends ConsumerWidget {
                       confirmLabel: 'Selesaikan',
                       confirmVariant: ButtonVariant.primary,
                       onConfirm: () async {
-                        final error =
-                            await ref.read(classDataAsyncProvider(cls).notifier).finishAttendance();
+                        final error = await ref
+                            .read(classDataAsyncProvider(cls).notifier)
+                            .finishAttendance();
                         if (error != null) {
                           AppToast.show(error);
                           return;
@@ -222,7 +299,8 @@ class AttendanceClassScreen extends ConsumerWidget {
             for (final s in AttendanceStatus.values) (s.code, s.label),
           ],
           selected: filter,
-          onSelected: (v) => ref.read(filterProvider(Scopes.attendance).notifier).set(v),
+          onSelected: (v) =>
+              ref.read(filterProvider(Scopes.attendance).notifier).set(v),
         ),
         CustomCard(
           child: list.isEmpty
@@ -234,7 +312,11 @@ class AttendanceClassScreen extends ConsumerWidget {
                         name: e.student.name,
                         subtitle: e.student.time.isEmpty ? '—' : e.student.time,
                         trailing: StatusBadge.attendance(e.student.status),
-                        onTap: () => showManualAttendanceSheet(context, ref, studentIndex: e.index),
+                        onTap: () => showManualAttendanceSheet(
+                          context,
+                          ref,
+                          studentIndex: e.index,
+                        ),
                       ),
                   ],
                 ),
@@ -244,7 +326,11 @@ class AttendanceClassScreen extends ConsumerWidget {
   }
 }
 
-void showManualAttendanceSheet(BuildContext context, WidgetRef ref, {int? studentIndex}) {
+void showManualAttendanceSheet(
+  BuildContext context,
+  WidgetRef ref, {
+  int? studentIndex,
+}) {
   if (ref.read(isWaliProvider)) {
     AppToast.show(_viewOnlyMessage);
     return;
@@ -261,10 +347,12 @@ class _ManualAttendanceSheet extends ConsumerStatefulWidget {
   final int? initialIndex;
 
   @override
-  ConsumerState<_ManualAttendanceSheet> createState() => _ManualAttendanceSheetState();
+  ConsumerState<_ManualAttendanceSheet> createState() =>
+      _ManualAttendanceSheetState();
 }
 
-class _ManualAttendanceSheetState extends ConsumerState<_ManualAttendanceSheet> {
+class _ManualAttendanceSheetState
+    extends ConsumerState<_ManualAttendanceSheet> {
   late int _index = widget.initialIndex ?? 0;
   final _note = TextEditingController();
 
@@ -327,7 +415,11 @@ class _ManualAttendanceSheetState extends ConsumerState<_ManualAttendanceSheet> 
           itemLabel: (i) => students[i].name,
           onChanged: (v) => setState(() => _index = v),
         ),
-        LabeledField(label: 'Catatan (opsional)', controller: _note, maxLines: 2),
+        LabeledField(
+          label: 'Catatan (opsional)',
+          controller: _note,
+          maxLines: 2,
+        ),
         const FieldLabel('Status'),
         TwoColumnGrid(
           spacing: 8,
@@ -346,4 +438,3 @@ class _ManualAttendanceSheetState extends ConsumerState<_ManualAttendanceSheet> 
     );
   }
 }
-

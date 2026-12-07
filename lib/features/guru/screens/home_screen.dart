@@ -5,6 +5,7 @@ import '../navigation/app_router.dart';
 import '../../../core/formatters.dart';
 import '../navigation/tab_navigation.dart';
 import '../../../core/theme.dart';
+import '../theme/guru_design_tokens.dart';
 import '../../../models/app_models.dart';
 import '../../../providers/app_providers.dart';
 import '../../../widgets/async_body.dart';
@@ -34,7 +35,12 @@ class HomeScreen extends ConsumerWidget {
         child: RefreshIndicator(
           onRefresh: () async => ref.invalidate(classDataAsyncProvider(cls)),
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+            padding: const EdgeInsets.fromLTRB(
+              GuruDesignTokens.pagePadding,
+              GuruDesignTokens.pagePadding,
+              GuruDesignTokens.pagePadding,
+              24,
+            ),
             children: [
               AsyncBody<ClassData>(
                 value: ref.watch(currentClassAsyncProvider),
@@ -67,76 +73,43 @@ class _HomeContent extends ConsumerWidget {
     final activities = ref.watch(activitiesProvider);
     final hasUnread = ref.watch(hasUnreadNotificationsProvider);
     final isWali = session.isWali;
-    final c = context.colors;
+    final attendanceTab = isWali ? 1 : 2;
 
     final quickActions = <(String, VoidCallback)>[
       if (isWali) ...[
-        ('Daftar Hadir', () => goTab(ref, 1)),
+        ('Daftar Hadir', () => goTab(ref, attendanceTab)),
         ('Lihat Nilai', () => pushPage(context, const GradesScreen())),
       ] else ...[
-        ('Absen', () => goTab(ref, 1)),
-        ('Tambah Nilai', () => showGradeFormSheet(context, openGradesAfter: true)),
+        ('Absen', () => goTab(ref, attendanceTab)),
+        (
+          'Tambah Nilai',
+          () => showGradeFormSheet(context, openGradesAfter: true),
+        ),
       ],
       ('Daftar Siswa', () => pushPage(context, const StudentsScreen())),
-      ('Statistik', () => pushPage(context, const StatsScreen())),
-      ('Jadwal', () => pushPage(context, const LessonScheduleScreen())),
+      (
+        isWali ? 'Statistik' : 'Statistik Pembelajaran',
+        () => pushPage(context, const StatsScreen()),
+      ),
+      if (isWali)
+        ('Jadwal', () => pushPage(context, const LessonScheduleScreen())),
     ];
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Padding(
-          padding: const EdgeInsets.only(bottom: 16),
-          child: Row(
-            children: [
-              Avatar(
-                name: session.displayName,
-                onTap: () => pushPage(context, const ProfileScreen()),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '${formatFullDate(today)} · ${isWali ? 'Wali Kelas $cls' : 'Guru Mapel'}',
-                      style: context.styleCaption,
-                    ),
-                    Text('Selamat pagi, ${session.displayName}', style: context.styleH2),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 12),
-              IconButton(
-                tooltip: 'Notifikasi',
-                onPressed: () => pushPage(context, const NotificationsScreen()),
-                icon: Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    const Icon(Icons.notifications_none, size: 24),
-                    if (hasUnread)
-                      Positioned(
-                        top: 0,
-                        right: 1,
-                        child: Container(
-                          width: 8,
-                          height: 8,
-                          decoration: BoxDecoration(
-                            color: c.ink,
-                            shape: BoxShape.circle,
-                            border: Border.all(color: c.fo, width: 2),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ],
-          ),
+        _DashboardWelcomeCard(
+          name: session.displayName,
+          date: formatFullDate(today),
+          roleLabel: isWali ? 'Wali Kelas $cls' : 'Guru Mapel',
+          hasUnread: hasUnread,
+          onProfile: () => pushPage(context, const ProfileScreen()),
+          onNotifications: () => pushPage(context, const NotificationsScreen()),
         ),
         const Kick('Kelas aktif'),
         const ClassPill(),
         CustomCard(
+          padding: const EdgeInsets.all(GuruDesignTokens.cardPadding),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -145,17 +118,32 @@ class _HomeContent extends ConsumerWidget {
                 children: [
                   const Flexible(child: Kick('Ringkasan hari ini', bottom: 0)),
                   const SizedBox(width: 8),
-                  _ClassChip(label: 'Kelas $cls', onTap: () => showClassPicker(context)),
+                  _ClassChip(
+                    label: 'Kelas $cls',
+                    onTap: () => showClassPicker(context),
+                  ),
                 ],
               ),
-              const SizedBox(height: 8),
-              Text('${summary.percent}%', style: context.styleBig),
-              Text(
-                'kehadiran · ${summary.present} dari ${summary.total} siswa',
-                style: context.styleMuted,
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '${summary.present} dari ${summary.total}',
+                          style: context.styleBig,
+                        ),
+                        const SizedBox(height: 2),
+                        Text('siswa hadir hari ini', style: context.styleMuted),
+                      ],
+                    ),
+                  ),
+                  _AttendanceRing(percent: summary.percent),
+                ],
               ),
-              ProgressBar(percent: summary.percent),
-              FiveStats(summary),
+              FiveStats(summary, topMargin: 16),
             ],
           ),
         ),
@@ -201,15 +189,25 @@ class _HomeContent extends ConsumerWidget {
                   NavRow(
                     title: '${summary.absent} siswa belum hadir',
                     subtitle: 'Izin, sakit, atau alpa',
-                    onTap: () => pushPage(context, const NeedAttentionScreen(initialTab: 0)),
+                    onTap: () => pushPage(
+                      context,
+                      const NeedAttentionScreen(initialTab: 0),
+                    ),
                   ),
                   NavRow(
                     title: '$declining siswa mengalami penurunan nilai',
-                    onTap: () => pushPage(context, const NeedAttentionScreen(initialTab: 1)),
+                    onTap: () => pushPage(
+                      context,
+                      const NeedAttentionScreen(initialTab: 1),
+                    ),
                   ),
                   NavRow(
-                    title: '${distribution.countOf(Classification.perlu)} siswa perlu pendampingan',
-                    onTap: () => pushPage(context, const NeedAttentionScreen(initialTab: 2)),
+                    title:
+                        '${distribution.countOf(Classification.perlu)} siswa perlu pendampingan',
+                    onTap: () => pushPage(
+                      context,
+                      const NeedAttentionScreen(initialTab: 2),
+                    ),
                   ),
                 ],
               ),
@@ -230,7 +228,8 @@ class _HomeContent extends ConsumerWidget {
                       NavRow(
                         title: activities[i].title,
                         subtitle: activities[i].when,
-                        onTap: () => pushPage(context, ActivityDetailScreen(index: i)),
+                        onTap: () =>
+                            pushPage(context, ActivityDetailScreen(index: i)),
                       ),
                   ],
                 ),
@@ -246,15 +245,18 @@ class _HomeContent extends ConsumerWidget {
                 ('Kehadiran', data.attendanceTrend),
               ])
                 if (series.isNotEmpty)
-                Row(
-                  children: [
-                    SizedBox(width: 76, child: Text(label, style: context.styleBody)),
-                    const SizedBox(width: 12),
-                    Expanded(child: Sparkline(series, height: 32)),
-                    const SizedBox(width: 12),
-                    Text('${series.last}', style: context.styleBold),
-                  ],
-                ),
+                  Row(
+                    children: [
+                      SizedBox(
+                        width: 76,
+                        child: Text(label, style: context.styleBody),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(child: Sparkline(series, height: 32)),
+                      const SizedBox(width: 12),
+                      Text('${series.last}', style: context.styleBold),
+                    ],
+                  ),
               const SizedBox(height: 8),
               CustomButton(
                 label: 'Lihat Riwayat',
@@ -266,6 +268,130 @@ class _HomeContent extends ConsumerWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _DashboardWelcomeCard extends StatelessWidget {
+  const _DashboardWelcomeCard({
+    required this.name,
+    required this.date,
+    required this.roleLabel,
+    required this.hasUnread,
+    required this.onProfile,
+    required this.onNotifications,
+  });
+
+  final String name;
+  final String date;
+  final String roleLabel;
+  final bool hasUnread;
+  final VoidCallback onProfile;
+  final VoidCallback onNotifications;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return Container(
+      margin: const EdgeInsets.only(bottom: GuruDesignTokens.sectionSpacing),
+      padding: const EdgeInsets.all(GuruDesignTokens.cardPadding),
+      decoration: BoxDecoration(
+        color: c.su,
+        borderRadius: BorderRadius.circular(GuruDesignTokens.cardRadius),
+        border: Border.all(color: c.si),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(color: c.si),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(3),
+                  child: Avatar(name: name, size: 40, onTap: onProfile),
+                ),
+              ),
+              const Spacer(),
+              IconButton(
+                tooltip: 'Notifikasi',
+                onPressed: onNotifications,
+                icon: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Icon(Icons.notifications_none, size: 24, color: c.accent),
+                    if (hasUnread)
+                      Positioned(
+                        top: 0,
+                        right: 1,
+                        child: Container(
+                          width: 8,
+                          height: 8,
+                          decoration: BoxDecoration(
+                            color: c.amber,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: c.su, width: 1.5),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Text(
+            '$date · $roleLabel',
+            style: context.styleCaption.copyWith(color: c.sl),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Selamat pagi, $name',
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: context.styleH2.copyWith(color: c.ink, fontSize: 20),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _AttendanceRing extends StatelessWidget {
+  const _AttendanceRing({required this.percent});
+
+  final int percent;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return SizedBox.square(
+      dimension: 72,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          SizedBox.square(
+            dimension: 64,
+            child: CircularProgressIndicator(
+              value: (percent / 100).clamp(0, 1),
+              strokeWidth: 6,
+              strokeCap: StrokeCap.round,
+              backgroundColor: c.mi,
+              valueColor: AlwaysStoppedAnimation(c.primary),
+            ),
+          ),
+          Text(
+            '$percent%',
+            style: context.styleBold.copyWith(
+              color: c.primary,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
