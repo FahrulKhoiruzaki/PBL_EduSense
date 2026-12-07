@@ -40,7 +40,7 @@ dependencies:
   camera: ^0.12.1
   url_launcher: ^6.3.3
   image_picker: ^1.2.4
-  file_picker: ^8.3.7
+  file_picker: ^10.3.10
   path_provider: ^2.1.5
   share_plus: ^10.1.0
   tflite_flutter: ^0.12.1
