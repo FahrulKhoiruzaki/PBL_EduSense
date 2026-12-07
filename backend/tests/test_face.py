@@ -308,3 +308,127 @@ def test_the_unique_constraint_blocks_concurrent_double_recording(db, school):
 
     assert isinstance(first, Recorded) and isinstance(second, AlreadyPresent)
     assert len(attendance_rows(db)) == 1
+
+
+# --- Embedding dari HP (model TFLite): foto tidak dikirim --------------------------------------
+import json  # noqa: E402
+import math  # noqa: E402
+import random  # noqa: E402
+
+from app.services.ml_service import FACENET_MODEL_VERSION  # noqa: E402
+
+
+def device_vector(seed: int, dim: int = 512) -> list[float]:
+    rng = random.Random(seed)
+    v = [rng.gauss(0, 1) for _ in range(dim)]
+    n = math.sqrt(sum(x * x for x in v))
+    return [x / n for x in v]
+
+
+def device_form(vector, version: str | None = FACENET_MODEL_VERSION) -> dict:
+    # Multipart tanpa berkas, persis seperti FormData Dio di aplikasi.
+    form = {"embedding": (None, json.dumps(vector))}
+    if version is not None:
+        form["model_version"] = (None, version)
+    return form
+
+
+def enroll_device(client, auth, siswa, vector, version=FACENET_MODEL_VERSION, kode="5A"):
+    return client.post(
+        f"{API}/{kode}/students/{siswa.id}/face",
+        files=device_form(vector, version),
+        headers=auth("rina@contoh.id"),
+    )
+
+
+def scan_device(client, auth, vector, version=FACENET_MODEL_VERSION, guru="andi@contoh.id", kode="5A"):
+    return client.post(
+        f"{API}/{kode}/attendance/face", files=device_form(vector, version), headers=auth(guru)
+    )
+
+
+def test_device_embedding_enrolls_and_scans_without_any_photo(client, db, auth, school):
+    vector = device_vector(1)
+    response = enroll_device(client, auth, school["ahmad"], vector)
+    assert response.status_code == 201
+    assert response.json()["model_version"] == FACENET_MODEL_VERSION
+
+    db.expire_all()
+    stored = db.scalars(select(WajahSiswa)).one()
+    assert stored.model_version == FACENET_MODEL_VERSION
+    assert len(stored.embedding) == 512
+
+    scanned = scan_device(client, auth, vector)
+    assert scanned.status_code == 200
+    body = scanned.json()
+    assert body["hasil"] == "cocok"
+    assert body["siswa_id"] == school["ahmad"].id
+    assert [r.metode_input for r in attendance_rows(db)] == [MetodeInput.FACE_RECOGNITION]
+
+
+def test_device_embedding_of_a_stranger_is_not_recognized(client, db, auth, school):
+    enroll_device(client, auth, school["ahmad"], device_vector(1))
+    body = scan_device(client, auth, device_vector(2)).json()
+    assert body["hasil"] == "tidak_dikenali"
+    assert attendance_rows(db) == []
+
+
+def test_device_embedding_with_the_wrong_model_version_is_rejected(client, db, auth, school):
+    for version in ("mock-v0", "facenet-vggface2-512-v2", ""):
+        response = enroll_device(client, auth, school["ahmad"], device_vector(1), version=version)
+        assert response.status_code == 422, version
+        assert "model_version" in response.json()["errors"]
+    missing = enroll_device(client, auth, school["ahmad"], device_vector(1), version=None)
+    assert missing.status_code == 422
+    assert db.scalars(select(WajahSiswa)).all() == []
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        pytest.param(device_vector(1, dim=128), id="dimensi-salah"),
+        pytest.param([0.0] * 512, id="semua-nol"),
+        pytest.param([x * 5 for x in device_vector(1)], id="belum-dinormalisasi"),
+        pytest.param([True] * 512, id="bool"),
+        pytest.param(["a"] * 512, id="bukan-angka"),
+    ],
+)
+def test_malformed_device_embedding_is_rejected_and_nothing_is_stored(
+    client, db, auth, school, bad
+):
+    response = enroll_device(client, auth, school["ahmad"], bad)
+    assert response.status_code == 422
+    assert "embedding" in response.json()["errors"]
+    assert db.scalars(select(WajahSiswa)).all() == []
+    assert scan_device(client, auth, bad).status_code == 422
+
+
+def test_non_finite_device_embedding_is_rejected(client, db, auth, school):
+    raw = "[" + ",".join(["NaN"] * 512) + "]"
+    response = client.post(
+        f"{API}/5A/students/{school['ahmad'].id}/face",
+        files={"embedding": (None, raw), "model_version": (None, FACENET_MODEL_VERSION)},
+        headers=auth("rina@contoh.id"),
+    )
+    assert response.status_code == 422
+    assert db.scalars(select(WajahSiswa)).all() == []
+
+
+def test_request_with_neither_photo_nor_embedding_is_rejected(client, auth, school):
+    response = client.post(
+        f"{API}/5A/attendance/face", files={"model_version": (None, "x")}, headers=auth("andi@contoh.id")
+    )
+    assert response.status_code == 422
+
+
+def test_same_face_cannot_be_enrolled_for_two_students_via_device_embedding(client, db, auth, school):
+    vector = device_vector(1)
+    assert enroll_device(client, auth, school["ahmad"], vector).status_code == 201
+    other = enroll_device(client, auth, school["siti"], vector)
+    assert other.status_code == 409
+    assert other.json()["kode"] == "FaceAlreadyEnrolled"
+
+
+def test_photo_upload_path_still_works_alongside_device_embeddings(client, db, auth, school):
+    assert enroll(client, auth, school, school["ahmad"], image(1)).status_code == 201
+    assert scan(client, auth, image(1)).json()["hasil"] == "cocok"

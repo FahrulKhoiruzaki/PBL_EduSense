@@ -19,7 +19,7 @@ class Settings(BaseSettings):
 
     # "mock" = placeholder tanpa ML; "facenet" = FaceNet asli (butuh requirements-ml.txt).
     face_embedder: str = "mock"
-    # 0,7145 = ambang cosine dari validation (notebook 05). Validasi ulang dengan foto siswa.
+    # 0,7145 = ambang cosine dari validation (notebook 00, Bagian 6). Validasi ulang dengan foto siswa.
     face_match_threshold: float = Field(default=0.7145, gt=0, le=1)
     # Selisih minimum skor siswa terbaik vs siswa terbaik berikutnya; di bawahnya dianggap ambigu.
     face_min_margin: float = Field(default=0.05, ge=0, lt=1)

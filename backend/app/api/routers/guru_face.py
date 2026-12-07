@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from fastapi import APIRouter, Depends, File, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -13,7 +13,15 @@ from app.models import Guru, Siswa, WajahSiswa
 from app.schemas.face import FaceEnrollOut, FaceScanOut, FaceStatusOut
 from app.services import attendance_service
 from app.services.face_service import find_best_match
-from app.services.ml_service import FaceEmbedder, FaceError, InvalidImage, NoFaceDetected
+from app.services.ml_service import (
+    FACENET_MODEL_VERSION,
+    FaceEmbedder,
+    FaceError,
+    InvalidEmbedding,
+    InvalidImage,
+    NoFaceDetected,
+    parse_device_embedding,
+)
 
 router = APIRouter(prefix="/guru/classes", tags=["guru-face"])
 
@@ -46,6 +54,43 @@ def _embed(embedder: FaceEmbedder, data: bytes) -> list[float] | None:
         return None
 
 
+def _resolve_embedding(
+    *,
+    foto: UploadFile | None,
+    embedding: str | None,
+    model_version: str | None,
+    embedder: FaceEmbedder,
+    request: Request,
+    settings: Settings,
+) -> tuple[list[float] | None, str]:
+    """Embedding wajah dan `model_version`-nya, dari salah satu dari dua sumber.
+
+    * `embedding` (JSON, 512 angka) = dihitung aplikasi di HP dengan model TFLite. Foto tidak
+      pernah dikirim. `model_version` wajib sama dengan versi FaceNet backend.
+    * `foto` = server yang menghitung (jalur lama; dipakai web atau bila model HP belum ada).
+
+    Mengembalikan (None, versi) bila foto tidak berisi wajah. Masukan yang salah -> 422.
+    """
+    if embedding is not None:
+        if model_version != FACENET_MODEL_VERSION:
+            raise AppError(
+                422,
+                "Data yang dikirim tidak valid.",
+                errors={"model_version": f"Harus {FACENET_MODEL_VERSION}."},
+            )
+        try:
+            return parse_device_embedding(embedding), FACENET_MODEL_VERSION
+        except InvalidEmbedding as exc:
+            raise AppError(
+                422, "Data yang dikirim tidak valid.", errors={"embedding": str(exc)}
+            ) from None
+
+    if foto is None:
+        # Pesan sama dengan validasi bawaan FastAPI saat `foto` masih wajib (kontrak lama).
+        raise AppError(422, "Data yang dikirim tidak valid.", errors={"foto": "Kolom ini wajib diisi."})
+    return _embed(embedder, _read_upload(foto, request, settings)), embedder.model_version
+
+
 def _photo_count(db: Session, siswa_id: int) -> int:
     return db.scalar(select(func.count()).select_from(WajahSiswa).where(WajahSiswa.siswa_id == siswa_id)) or 0
 
@@ -54,7 +99,9 @@ def _photo_count(db: Session, siswa_id: int) -> int:
 def scan_face(
     kode: str,
     request: Request,
-    foto: UploadFile = File(...),
+    foto: UploadFile | None = File(None),
+    embedding: str | None = Form(None),
+    model_version: str | None = Form(None),
     guru: Guru = Depends(get_current_guru),
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings_dep),
@@ -68,7 +115,6 @@ def scan_face(
     """
     kelas = get_class(db, kode)
     require_mapel(db, guru, kelas)
-    data = _read_upload(foto, request, settings)
 
     not_recognized = FaceScanOut(
         hasil="tidak_dikenali",
@@ -76,14 +122,21 @@ def scan_face(
         pesan="Wajah belum terdaftar. Minta wali kelas mendaftarkan wajah siswa.",
     )
 
-    embedding = _embed(embedder, data)
-    if embedding is None:
+    vector, version = _resolve_embedding(
+        foto=foto,
+        embedding=embedding,
+        model_version=model_version,
+        embedder=embedder,
+        request=request,
+        settings=settings,
+    )
+    if vector is None:
         return not_recognized
 
     match = find_best_match(
         db,
-        embedding,
-        model_version=embedder.model_version,
+        vector,
+        model_version=version,
         threshold=settings.face_match_threshold,
         min_margin=settings.face_min_margin,
     )
@@ -134,7 +187,9 @@ def enroll_face(
     kode: str,
     siswa_id: int,
     request: Request,
-    foto: UploadFile = File(...),
+    foto: UploadFile | None = File(None),
+    embedding: str | None = Form(None),
+    model_version: str | None = Form(None),
     guru: Guru = Depends(get_current_guru),
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings_dep),
@@ -143,10 +198,16 @@ def enroll_face(
     kelas = get_class(db, kode)
     require_wali(guru, kelas)
     siswa = get_student(db, kelas, siswa_id)
-    data = _read_upload(foto, request, settings)
 
-    embedding = _embed(embedder, data)
-    if embedding is None:
+    vector, version = _resolve_embedding(
+        foto=foto,
+        embedding=embedding,
+        model_version=model_version,
+        embedder=embedder,
+        request=request,
+        settings=settings,
+    )
+    if vector is None:
         raise AppError(
             422,
             "Wajah tidak terdeteksi pada foto. Pastikan wajah terlihat jelas.",
@@ -162,8 +223,8 @@ def enroll_face(
 
     other = find_best_match(
         db,
-        embedding,
-        model_version=embedder.model_version,
+        vector,
+        model_version=version,
         threshold=settings.face_match_threshold,
     )
     if other is not None and other.siswa_id != siswa.id:
@@ -174,8 +235,8 @@ def enroll_face(
     db.add(
         WajahSiswa(
             siswa_id=siswa.id,
-            embedding=embedding,
-            model_version=embedder.model_version,
+            embedding=vector,
+            model_version=version,
             didaftarkan_oleh=guru.id,
         )
     )
@@ -183,7 +244,7 @@ def enroll_face(
     return FaceEnrollOut(
         siswa_id=siswa.id,
         jumlah_foto=_photo_count(db, siswa.id),
-        model_version=embedder.model_version,
+        model_version=version,
     )
 
 

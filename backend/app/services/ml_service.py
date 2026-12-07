@@ -23,6 +23,12 @@ from typing import Protocol
 
 EMBEDDING_DIM = 128
 
+# Versi embedding FaceNet. Dipakai bersama oleh backend (FaceNetEmbedder) dan model TFLite di HP
+# (notebook 00 Bagian 10): bobot dan praproses identik, jadi embedding keduanya sebanding.
+# Ganti HANYA bila bobot atau praproses berubah; wajah harus didaftarkan ulang setelahnya.
+FACENET_MODEL_VERSION = "facenet-vggface2-512-v1"
+FACENET_EMBEDDING_DIM = 512
+
 
 class FaceError(Exception):
     pass
@@ -34,6 +40,10 @@ class InvalidImage(FaceError):
 
 class NoFaceDetected(FaceError):
     """Tidak ada wajah yang dapat dikenali pada gambar."""
+
+
+class InvalidEmbedding(FaceError):
+    """Embedding kiriman aplikasi bukan vektor FaceNet 512-d yang valid."""
 
 
 class FaceEmbedder(Protocol):
@@ -53,7 +63,7 @@ def detect_image_type(data: bytes) -> str | None:
 
 
 class FaceNetEmbedder:
-    """FaceNet (InceptionResnetV1, bobot vggface2) + MTCNN, sama dengan notebook 02 dan 03.
+    """FaceNet (InceptionResnetV1, bobot vggface2) + MTCNN, sama dengan notebook 00 (Bagian 3 dan 4).
 
     Pipeline: MTCNN (margin 20, probabilitas wajah >= 0,90, wajah terbesar) -> crop RGB 160x160
     -> standardisasi (x - 127.5) / 128 -> embedding 512-d yang dinormalisasi L2.
@@ -61,7 +71,7 @@ class FaceNetEmbedder:
     saat pemakaian pertama agar server tanpa fitur wajah tetap cepat menyala.
     """
 
-    model_version = "facenet-vggface2-512-v1"
+    model_version = FACENET_MODEL_VERSION
     IMAGE_SIZE = 160
     MARGIN = 20
     MIN_FACE_PROB = 0.90
@@ -140,7 +150,7 @@ class FaceNetEmbedder:
         if min(x2 - x1, y2 - y1) < self.MIN_FACE_PX:
             raise NoFaceDetected("Wajah terlalu kecil. Dekatkan kamera.")
 
-        # Margin 20 px di sekeliling kotak, lalu 160x160 (sama dengan preprocessing notebook 02).
+        # Margin 20 px di sekeliling kotak, lalu 160x160 (sama dengan preprocessing notebook 00, Bagian 3).
         m = self.MARGIN
         crop = img.crop(
             (
@@ -162,6 +172,34 @@ class FaceNetEmbedder:
         if not math.isfinite(norm) or norm == 0:
             raise NoFaceDetected("Embedding wajah tidak valid.")
         return (vector / norm).tolist()
+
+
+def parse_device_embedding(raw: str) -> list[float]:
+    """Embedding FaceNet yang dihitung aplikasi di HP (TFLite), dikirim sebagai larik JSON.
+
+    Divalidasi ketat karena langsung disimpan sebagai identitas wajah: harus 512 angka terbatas
+    (bukan bool) dengan norma mendekati 1 (model TFLite sudah menormalisasi L2). Norma di luar
+    0,9-1,1 berarti aplikasi salah praproses, sehingga ditolak, bukan "diperbaiki" diam-diam.
+    """
+    import json
+
+    if not isinstance(raw, str) or len(raw) > 64 * 1024:
+        raise InvalidEmbedding("Embedding terlalu besar atau bukan teks.")
+    try:
+        values = json.loads(raw)
+    except ValueError as exc:
+        raise InvalidEmbedding("Embedding bukan JSON yang valid.") from exc
+    if not isinstance(values, list) or len(values) != FACENET_EMBEDDING_DIM:
+        raise InvalidEmbedding(f"Embedding harus berisi {FACENET_EMBEDDING_DIM} angka.")
+    vector: list[float] = []
+    for v in values:
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
+            raise InvalidEmbedding("Embedding berisi nilai yang tidak valid.")
+        vector.append(float(v))
+    norm = math.sqrt(sum(v * v for v in vector))
+    if not 0.9 <= norm <= 1.1:
+        raise InvalidEmbedding("Embedding belum dinormalisasi L2.")
+    return [v / norm for v in vector]
 
 
 def laplacian_variance(img) -> float:

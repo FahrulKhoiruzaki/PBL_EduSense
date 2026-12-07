@@ -1,10 +1,14 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/formatters.dart';
+import '../core/ml/face_embedder.dart';
+import '../core/ml/face_embedder_provider.dart';
 import '../core/network/api_client.dart';
+import '../core/network/api_exception.dart';
 import '../features/orang_tua/data/parent_models.dart' show HistoryItem;
 import '../models/academic_models.dart';
 import '../models/app_models.dart';
@@ -142,10 +146,15 @@ Map<String, dynamic>? periodQuery(int? periodId) =>
     periodId == null ? null : {'periode_id': periodId};
 
 class ApiGuruRepository implements GuruRepository {
-  ApiGuruRepository(this._api, {DateTime Function()? clock}) : _clock = clock ?? DateTime.now;
+  ApiGuruRepository(this._api, {DateTime Function()? clock, this._faceEmbedder})
+      : _clock = clock ?? DateTime.now;
 
   final ApiClient _api;
   final DateTime Function() _clock;
+
+  /// Bila ada dan siap, wajah diproses di HP dan hanya embedding-nya yang dikirim (foto tidak
+  /// keluar dari perangkat). Bila tidak, foto dikirim ke server seperti sebelumnya.
+  final FaceEmbedder? _faceEmbedder;
 
   @override
   Future<List<ClassInfo>> fetchClassSummaries() async {
@@ -250,12 +259,10 @@ class ApiGuruRepository implements GuruRepository {
     required String classCode,
     required Uint8List image,
   }) async {
-    final json = await _api.postObject(
-      GuruPaths.faceScan(classCode),
-      body: FormData.fromMap({
-        'foto': MultipartFile.fromBytes(image, filename: 'scan.jpg'),
-      }),
-    );
+    final form = await _faceForm(image, filename: 'scan.jpg');
+    // Tidak ada wajah yang layak pada foto: sama artinya dengan "tidak dikenali" dari server.
+    if (form == null) return const FaceNotRecognized();
+    final json = await _api.postObject(GuruPaths.faceScan(classCode), body: form);
     return switch (json['hasil']) {
       'cocok' => FaceMatched(
           studentId: (json['siswa_id'] as num).toInt(),
@@ -277,17 +284,40 @@ class ApiGuruRepository implements GuruRepository {
     required int studentId,
     required Uint8List image,
   }) async {
-    final json = await _api.postObject(
-      GuruPaths.studentFace(classCode, studentId),
-      body: FormData.fromMap({
-        'foto': MultipartFile.fromBytes(image, filename: 'wajah.jpg'),
-      }),
-    );
+    final form = await _faceForm(image, filename: 'wajah.jpg');
+    if (form == null) {
+      // Pesan dan status sama dengan penolakan server, sehingga layar pendaftaran
+      // memperlakukannya sama (mengulang pose yang sama).
+      throw const ApiException(
+        type: ApiErrorType.validation,
+        statusCode: 422,
+        message: 'Wajah tidak terdeteksi pada foto. Pastikan wajah terlihat jelas.',
+        fieldErrors: {'foto': 'Wajah tidak terdeteksi.'},
+      );
+    }
+    final json = await _api.postObject(GuruPaths.studentFace(classCode, studentId), body: form);
     final status = await fetchFaceEnrollment(classCode: classCode, studentId: studentId);
     return FaceEnrollment(
       photoCount: (json['jumlah_foto'] as num).toInt(),
       maxPhotos: status.maxPhotos,
     );
+  }
+
+  /// Isi permintaan untuk satu foto wajah: `embedding` bila model HP siap, jika tidak `foto`.
+  /// `null` berarti foto tidak berisi wajah yang layak (ditentukan di HP).
+  Future<FormData?> _faceForm(Uint8List image, {required String filename}) async {
+    final embedder = _faceEmbedder;
+    if (embedder != null && await embedder.isAvailable()) {
+      final outcome = await embedder.embed(image);
+      return switch (outcome) {
+        FaceEmbedded(:final embedding) => FormData.fromMap({
+            'embedding': jsonEncode(embedding.vector),
+            'model_version': embedding.modelVersion,
+          }),
+        FaceNotFound() => null,
+      };
+    }
+    return FormData.fromMap({'foto': MultipartFile.fromBytes(image, filename: filename)});
   }
 
   @override
@@ -431,5 +461,8 @@ class ApiGuruRepository implements GuruRepository {
 }
 
 final guruRepositoryProvider = Provider<GuruRepository>(
-  (ref) => ApiGuruRepository(ref.watch(apiClientProvider)),
+  (ref) => ApiGuruRepository(
+    ref.watch(apiClientProvider),
+    faceEmbedder: ref.watch(faceEmbedderProvider),
+  ),
 );

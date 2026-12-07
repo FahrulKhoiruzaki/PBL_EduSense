@@ -1,4 +1,4 @@
-"""Uji kesamaan pipeline notebook 02+03 dengan FaceNetEmbedder backend, plus ukur latensi.
+"""Uji kesamaan pipeline notebook 00 (Bagian 3-4) dengan FaceNetEmbedder backend, plus ukur latensi.
 
 Pemakaian:  python scripts/check_face_pipeline.py foto1.jpg [foto2.jpg ...]
 
