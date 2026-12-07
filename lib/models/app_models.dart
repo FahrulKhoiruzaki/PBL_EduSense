@@ -328,8 +328,10 @@ class FaceMatched extends FaceScanResult {
 }
 
 class FaceDuplicate extends FaceScanResult {
-  const FaceDuplicate({required this.studentName, required this.time});
+  const FaceDuplicate({required this.studentName, required this.time, this.studentId});
 
+  /// `null` bila server tidak mengirim ID (server lama); layar lalu memakai nama sebagai kunci.
+  final int? studentId;
   final String studentName;
   final String time;
 }
