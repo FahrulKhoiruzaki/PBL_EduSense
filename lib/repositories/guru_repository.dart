@@ -310,6 +310,7 @@ class ApiGuruRepository implements GuruRepository {
           time: _time(json['waktu']),
         ),
       'duplikat' => FaceDuplicate(
+          studentId: (json['siswa_id'] as num?)?.toInt(),
           studentName: json['nama'] as String,
           time: _time(json['waktu']),
         ),
