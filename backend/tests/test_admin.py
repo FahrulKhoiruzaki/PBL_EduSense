@@ -532,6 +532,7 @@ class TestSettings:
     def test_defaults(self, client, adm):
         assert call(client, "get", "/settings", adm).json() == {
             "tahun_ajaran": "2026/2027", "periode_aktif": None, "batas_jam_terlambat": None,
+            "jam_mulai_absen": None,
         }
 
     def test_save_is_visible_to_admin_and_to_guru_sessions(self, client, adm):
@@ -543,9 +544,23 @@ class TestSettings:
         assert response.status_code == 204
         assert call(client, "get", "/settings", adm).json() == {
             "tahun_ajaran": "2027/2028", "periode_aktif": None, "batas_jam_terlambat": "07:15",
+            "jam_mulai_absen": None,
         }
         session = login(client, "rina@contoh.id", PASSWORD).json()
         assert session["pengaturan"]["batas_jam_terlambat"] == "07:15"
+
+    def test_start_time_is_saved_and_must_precede_late_limit(self, client, adm):
+        ok = call(client, "put", "/settings", adm, json={
+            "tahun_ajaran": "2026/2027", "batas_jam_terlambat": "07:15", "jam_mulai_absen": "06:30",
+        })
+        assert ok.status_code == 204
+        assert call(client, "get", "/settings", adm).json()["jam_mulai_absen"] == "06:30"
+
+        bad = call(client, "put", "/settings", adm, json={
+            "tahun_ajaran": "2026/2027", "batas_jam_terlambat": "07:00", "jam_mulai_absen": "07:30",
+        })
+        assert bad.status_code == 422
+        assert "jam_mulai_absen" in bad.json()["errors"]
 
     @pytest.mark.parametrize("value", [None, ""])
     def test_blank_late_limit_clears_it(self, client, adm, value):

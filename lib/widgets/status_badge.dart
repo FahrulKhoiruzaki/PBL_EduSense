@@ -98,7 +98,15 @@ class StatusBadge extends StatelessWidget {
             Icon(icon, size: 11, color: foreground),
             const SizedBox(width: 4),
           ],
-          Text(label, style: context.styleBadge.copyWith(color: foreground)),
+          // Flexible: di ruang sempit teks dipotong, bukan membuat Row overflow.
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: context.styleBadge.copyWith(color: foreground),
+            ),
+          ),
         ],
       ),
     );

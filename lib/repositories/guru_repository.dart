@@ -140,6 +140,8 @@ abstract interface class GuruRepository {
     required String filename,
   });
 
+  Future<Uint8List> downloadGradeTemplate(String classCode);
+
   Future<void> updateGrade(int gradeId, GradeInput input);
 
   Future<void> deleteGrade(int gradeId);
@@ -308,6 +310,7 @@ class ApiGuruRepository implements GuruRepository {
           time: _time(json['waktu']),
         ),
       'duplikat' => FaceDuplicate(
+          studentId: (json['siswa_id'] as num?)?.toInt(),
           studentName: json['nama'] as String,
           time: _time(json['waktu']),
         ),
@@ -421,6 +424,10 @@ class ApiGuruRepository implements GuruRepository {
     );
     return (response as List<dynamic>).length;
   }
+
+  @override
+  Future<Uint8List> downloadGradeTemplate(String classCode) async =>
+      _api.getBytes('/guru/classes/$classCode/grades/template-excel');
 
   @override
   Future<void> updateGrade(int gradeId, GradeInput input) async {

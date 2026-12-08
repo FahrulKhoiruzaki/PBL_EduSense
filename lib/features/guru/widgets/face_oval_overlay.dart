@@ -18,6 +18,7 @@ class FaceOvalOverlayPainter extends CustomPainter {
     this.dimColor = const Color(0xA3000000),
     this.borderColor = const Color(0xD9FFFFFF),
     this.borderWidth = 2,
+    this.fillColor,
     this.scanProgress,
     super.repaint,
   });
@@ -25,6 +26,9 @@ class FaceOvalOverlayPainter extends CustomPainter {
   final Color dimColor;
   final Color borderColor;
   final double borderWidth;
+
+  /// Warna isi area wajah (tembus pandang), mis. hijau saat wajah dikenali. `null` = tanpa isi.
+  final Color? fillColor;
   final double? scanProgress;
 
   @override
@@ -37,6 +41,9 @@ class FaceOvalOverlayPainter extends CustomPainter {
       hole,
     );
     canvas.drawPath(mask, Paint()..color = dimColor);
+
+    final fill = fillColor;
+    if (fill != null) canvas.drawOval(oval, Paint()..color = fill);
 
     canvas.drawOval(
       oval,
@@ -77,13 +84,25 @@ class FaceOvalOverlayPainter extends CustomPainter {
       old.dimColor != dimColor ||
       old.borderColor != borderColor ||
       old.borderWidth != borderWidth ||
+      old.fillColor != fillColor ||
       old.scanProgress != scanProgress;
 }
 
 class FaceOvalOverlay extends StatefulWidget {
-  const FaceOvalOverlay({super.key, this.scanning = false});
+  const FaceOvalOverlay({
+    super.key,
+    this.scanning = false,
+    this.borderColor,
+    this.borderWidth,
+    this.fillColor,
+  });
 
   final bool scanning;
+
+  /// Penanda hasil (hijau = tercatat, dll). `null` = tampilan putih biasa.
+  final Color? borderColor;
+  final double? borderWidth;
+  final Color? fillColor;
 
   @override
   State<FaceOvalOverlay> createState() => _FaceOvalOverlayState();
@@ -134,6 +153,9 @@ class _FaceOvalOverlayState extends State<FaceOvalOverlay>
         builder: (context, _) => CustomPaint(
           size: Size.infinite,
           painter: FaceOvalOverlayPainter(
+            borderColor: widget.borderColor ?? const Color(0xD9FFFFFF),
+            borderWidth: widget.borderWidth ?? 2,
+            fillColor: widget.fillColor,
             scanProgress:
                 widget.scanning ? Curves.easeInOut.transform(_controller.value) : null,
           ),

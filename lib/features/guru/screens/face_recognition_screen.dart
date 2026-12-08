@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -7,14 +9,20 @@ import '../../../core/network/api_exception.dart';
 import '../../../core/theme.dart';
 import '../../../models/app_models.dart';
 import '../../../providers/app_providers.dart';
-import '../../../widgets/avatar.dart';
 import '../../../widgets/common_widgets.dart';
 import '../../../widgets/custom_button.dart';
 import '../../../widgets/custom_card.dart';
 import '../providers/face_scan_provider.dart';
 import '../widgets/face_oval_overlay.dart';
 
-enum _Phase { permission, starting, ready, scanning, done, fail, duplicate, other, error }
+enum _Phase { permission, starting, ready, scanning, error }
+
+/// Hasil pindai terakhir yang ditandai langsung di layar kamera (tanpa kartu hasil).
+enum _Mark { none, matched, duplicate, unknown, otherClass }
+
+const _markGreen = Color(0xFF22C55E);
+const _markAmber = Color(0xFFF59E0B);
+const _markRed = Color(0xFFEF4444);
 
 class FaceRecognitionScreen extends ConsumerStatefulWidget {
   const FaceRecognitionScreen({
@@ -35,9 +43,22 @@ class _FaceRecognitionScreenState extends ConsumerState<FaceRecognitionScreen>
   late _Phase _phase = widget.startAtPermission ? _Phase.permission : _Phase.starting;
   FaceCamera? _camera;
   var _releasedForPause = false;
-  var _studentName = '';
-  var _time = '';
+
+  /// Jeda sebelum pindai otomatis, agar siswa sempat menghadap kamera.
+  static const _autoScanDelay = Duration(milliseconds: 1800);
+
+  /// Lama penanda hasil tampil sebelum kamera memindai siswa berikutnya.
+  static const _holdKnown = Duration(milliseconds: 2400);
+  static const _holdUnknown = Duration(milliseconds: 1500);
+  Timer? _autoScan;
   var _message = '';
+  var _mark = _Mark.none;
+  var _markName = '';
+  var _markTime = '';
+
+  /// Siswa yang hadir menurut pindai di layar ini, termasuk yang sudah tercatat sebelumnya
+  /// (kunci = id siswa, atau nama bila server tidak mengirim id). Urutan = urutan pindai.
+  final _recorded = <Object, String>{};
 
   @override
   void initState() {
@@ -49,6 +70,7 @@ class _FaceRecognitionScreenState extends ConsumerState<FaceRecognitionScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _autoScan?.cancel();
     _camera?.dispose();
     _camera = null;
     super.dispose();
@@ -58,6 +80,7 @@ class _FaceRecognitionScreenState extends ConsumerState<FaceRecognitionScreen>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused && _camera != null) {
       _releasedForPause = true;
+      _autoScan?.cancel();
       _camera?.dispose();
       _camera = null;
     } else if (state == AppLifecycleState.resumed && _releasedForPause) {
@@ -88,6 +111,15 @@ class _FaceRecognitionScreenState extends ConsumerState<FaceRecognitionScreen>
       _camera = camera;
       if (_phase == _Phase.starting) _phase = _Phase.ready;
     });
+    if (_phase == _Phase.ready) _armAutoScan();
+  }
+
+  /// Memindai otomatis sebentar setelah layar siap; tidak perlu menekan tombol.
+  void _armAutoScan([Duration delay = _autoScanDelay]) {
+    _autoScan?.cancel();
+    _autoScan = Timer(delay, () {
+      if (mounted) _scan();
+    });
   }
 
   Future<void> _switchCamera() async {
@@ -108,29 +140,40 @@ class _FaceRecognitionScreenState extends ConsumerState<FaceRecognitionScreen>
   Future<void> _scan() async {
     final camera = _camera;
     if (camera == null || _phase != _Phase.ready) return;
-    setState(() => _phase = _Phase.scanning);
+    _autoScan?.cancel();
+    setState(() {
+      _phase = _Phase.scanning;
+      _mark = _Mark.none;
+    });
 
     final cls = ref.read(selectedClassProvider);
     try {
       final image = await camera.capture();
       final result = await ref.read(faceScannerProvider)(cls, image);
       if (!mounted) return;
+      var hold = _holdKnown;
       setState(() {
         switch (result) {
-          case FaceMatched(:final studentName, :final time):
-            _studentName = studentName;
-            _time = time;
-            _phase = _Phase.done;
-          case FaceDuplicate(:final studentName, :final time):
-            _studentName = studentName;
-            _time = time;
-            _phase = _Phase.duplicate;
+          case FaceMatched(:final studentId, :final studentName, :final time):
+            _recorded[studentId] = studentName;
+            _mark = _Mark.matched;
+            _markName = studentName;
+            _markTime = time;
+          case FaceDuplicate(:final studentId, :final studentName, :final time):
+            _recorded[studentId ?? studentName] = studentName;
+            _mark = _Mark.duplicate;
+            _markName = studentName;
+            _markTime = time;
           case FaceNotRecognized():
-            _phase = _Phase.fail;
+            _mark = _Mark.unknown;
+            hold = _holdUnknown;
           case FaceOtherClass():
-            _phase = _Phase.other;
+            _mark = _Mark.otherClass;
         }
+        _phase = _Phase.ready;
       });
+      // Kamera tetap terbuka dan lanjut ke siswa berikutnya sendiri.
+      _armAutoScan(hold);
     } on CameraUnavailable catch (e) {
       if (mounted) _fail(e.message);
     } on ApiException catch (e) {
@@ -143,6 +186,7 @@ class _FaceRecognitionScreenState extends ConsumerState<FaceRecognitionScreen>
       _openCamera();
     } else {
       setState(() => _phase = _Phase.ready);
+      _armAutoScan();
     }
   }
 
@@ -162,11 +206,11 @@ class _FaceRecognitionScreenState extends ConsumerState<FaceRecognitionScreen>
           body: Center(child: CircularProgressIndicator(color: Colors.white)),
         ),
       _Phase.ready || _Phase.scanning => _stage(context, cls),
-      _ => ScreenScaffold(
+      _Phase.error => ScreenScaffold(
           title: 'Kelas $cls',
           barIcon: Icons.close,
           barTooltip: 'Tutup',
-          children: [_resultCard(context, cls)],
+          children: [_errorCard(context)],
         ),
     };
   }
@@ -186,20 +230,24 @@ class _FaceRecognitionScreenState extends ConsumerState<FaceRecognitionScreen>
             fit: StackFit.expand,
             children: [
               if (camera != null) camera.buildPreview(context),
-              FaceOvalOverlay(scanning: scanning),
+              FaceOvalOverlay(
+                scanning: scanning,
+                borderColor: _markColor,
+                borderWidth: _mark == _Mark.none ? null : 5,
+                fillColor: _markColor?.withValues(alpha: 0.18),
+              ),
+              if (_mark == _Mark.matched)
+                Positioned.fromRect(
+                  rect: oval,
+                  child: const Center(
+                    child: Icon(Icons.check_circle, size: 88, color: _markGreen),
+                  ),
+                ),
               Positioned(
                 top: oval.bottom + 20,
                 left: 24,
                 right: 24,
-                child: Text(
-                  scanning ? 'Memindai wajah…' : 'Posisikan wajah siswa di dalam area.',
-                  textAlign: TextAlign.center,
-                  style: context.styleBold.copyWith(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w600,
-                    shadows: shadow,
-                  ),
-                ),
+                child: _statusText(context, scanning, shadow),
               ),
               if (scanning)
                 Positioned.fromRect(
@@ -248,19 +296,112 @@ class _FaceRecognitionScreenState extends ConsumerState<FaceRecognitionScreen>
                 child: SafeArea(
                   top: false,
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-                    child: CustomButton(
-                      label: scanning ? 'Memindai…' : 'Mulai Scan',
-                      expanded: true,
-                      onDark: true,
-                      onPressed: scanning ? null : _scan,
-                    ),
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                    child: _recordedBar(context),
                   ),
                 ),
               ),
             ],
           );
         },
+      ),
+    );
+  }
+
+  Color? get _markColor => switch (_mark) {
+        _Mark.none => null,
+        _Mark.matched => _markGreen,
+        _Mark.duplicate => _markAmber,
+        _Mark.unknown || _Mark.otherClass => _markRed,
+      };
+
+  /// Teks di bawah area wajah: petunjuk, atau hasil pindai terakhir.
+  Widget _statusText(BuildContext context, bool scanning, List<Shadow> shadow) {
+    final base = context.styleBold.copyWith(
+      color: Colors.white,
+      fontWeight: FontWeight.w600,
+      shadows: shadow,
+    );
+    final (String title, String? subtitle, Color color) = switch (_mark) {
+      _ when scanning => ('Memindai wajah…', null, Colors.white),
+      _Mark.matched => (_markName, 'Hadir tercatat • $_markTime', _markGreen),
+      _Mark.duplicate => (_markName, 'Sudah tercatat hari ini • $_markTime', _markAmber),
+      _Mark.unknown => (
+          'Wajah belum terdaftar',
+          'Pastikan wajah terlihat jelas, atau minta wali kelas mendaftarkannya.',
+          _markRed,
+        ),
+      _Mark.otherClass => ('Siswa ini terdaftar di kelas lain', null, _markRed),
+      _Mark.none => (
+          'Posisikan wajah siswa di dalam area.',
+          'Pemindaian berjalan otomatis.',
+          Colors.white,
+        ),
+    };
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          title,
+          textAlign: TextAlign.center,
+          style: base.copyWith(color: color, fontSize: _mark == _Mark.matched ? 22 : null),
+        ),
+        if (subtitle != null) ...[
+          const SizedBox(height: 4),
+          Text(
+            subtitle,
+            textAlign: TextAlign.center,
+            style: base.copyWith(fontWeight: FontWeight.w400),
+          ),
+        ],
+      ],
+    );
+  }
+
+  /// Ringkasan siswa yang sudah tercatat selama sesi ini, plus jalan keluar.
+  Widget _recordedBar(BuildContext context) {
+    final names = _recorded.values.toList().reversed.take(6).toList();
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 10, 8, 4),
+      decoration: BoxDecoration(
+        color: const Color(0xB3000000),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Tercatat hadir: ${_recorded.length} siswa',
+            style: context.styleBold.copyWith(color: Colors.white),
+          ),
+          if (names.isNotEmpty) ...[
+            const SizedBox(height: 2),
+            Text(
+              names.join(' • '),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: context.styleMuted.copyWith(color: Colors.white70),
+            ),
+          ],
+          Row(
+            children: [
+              if (widget.onManualInput != null)
+                TextButton(
+                  style: TextButton.styleFrom(foregroundColor: Colors.white),
+                  onPressed: widget.onManualInput,
+                  child: const Text('Input Manual'),
+                ),
+              const Spacer(),
+              TextButton(
+                style: TextButton.styleFrom(foregroundColor: Colors.white),
+                onPressed: () => Navigator.of(context).pop(),
+                child: const Text('Selesai'),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -306,80 +447,15 @@ class _FaceRecognitionScreenState extends ConsumerState<FaceRecognitionScreen>
     );
   }
 
-  Widget _resultCard(BuildContext context, String cls) {
-    if (_phase == _Phase.done) {
-      return CustomCard(
-        margin: const EdgeInsets.only(top: 16, bottom: 12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Center(child: Avatar(name: _studentName, size: 72, fontSize: 22)),
-            const SizedBox(height: 12),
-            Text('Absensi Berhasil dicatat', style: context.styleH2),
-            RowList(
-              children: [
-                for (final (label, value) in [
-                  ('Siswa', _studentName),
-                  ('Kelas', cls),
-                  ('Status', 'Hadir'),
-                  ('Waktu', _time),
-                ])
-                  DetailRow(label: label, value: value),
-              ],
-            ),
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                Expanded(
-                  child: CustomButton(
-                    label: 'Kembali ke Absensi',
-                    variant: ButtonVariant.outline,
-                    expanded: true,
-                    onPressed: () => Navigator.of(context).pop(),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: CustomButton(
-                    label: 'Scan Siswa Berikutnya',
-                    expanded: true,
-                    onPressed: _retry,
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-      );
-    }
-
-    final (title, message, retryLabel) = switch (_phase) {
-      _Phase.fail => (
-          'Wajah Belum Terdaftar',
-          'Minta wali kelas mendaftarkan wajah siswa ini, atau pastikan wajah terlihat jelas di dalam area kamera.',
-          'Coba Lagi',
-        ),
-      _Phase.duplicate => (
-          '$_studentName sudah tercatat hari ini pukul $_time.',
-          'Tidak perlu scan ulang.',
-          'Scan Ulang',
-        ),
-      _Phase.other => (
-          'Siswa ini terdaftar di kelas lain.',
-          'Pilih kelas yang sesuai atau gunakan input manual.',
-          'Scan Ulang',
-        ),
-      _ => ('Scan tidak dapat diproses', _message, 'Coba Lagi'),
-    };
-
+  Widget _errorCard(BuildContext context) {
     return CustomCard(
       margin: const EdgeInsets.only(top: 16, bottom: 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(title, style: context.styleH2),
+          Text('Scan tidak dapat diproses', style: context.styleH2),
           const SizedBox(height: 8),
-          Text(message, style: context.styleMuted),
+          Text(_message, style: context.styleMuted),
           const SizedBox(height: 16),
           Row(
             children: [
@@ -395,7 +471,7 @@ class _FaceRecognitionScreenState extends ConsumerState<FaceRecognitionScreen>
                 const SizedBox(width: 8),
               ],
               Expanded(
-                child: CustomButton(label: retryLabel, expanded: true, onPressed: _retry),
+                child: CustomButton(label: 'Coba Lagi', expanded: true, onPressed: _retry),
               ),
             ],
           ),

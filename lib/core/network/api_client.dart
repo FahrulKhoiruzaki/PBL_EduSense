@@ -91,6 +91,23 @@ class ApiClient {
   }) async =>
       _asList(await get(path, query: query, authenticated: authenticated));
 
+  Future<Uint8List> getBytes(
+    String path, {
+    Map<String, dynamic>? query,
+    bool authenticated = true,
+  }) async {
+    final response = await _dio.request<List<int>>(
+      path,
+      queryParameters: query,
+      options: Options(
+        method: 'GET',
+        responseType: ResponseType.bytes,
+        extra: {_skipAuth: !authenticated},
+      ),
+    );
+    return Uint8List.fromList(response.data ?? const <int>[]);
+  }
+
   Future<JsonMap> postObject(String path, {Object? body, bool authenticated = true}) async =>
       _asObject(await post(path, body: body, authenticated: authenticated));
 
