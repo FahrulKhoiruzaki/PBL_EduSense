@@ -203,6 +203,7 @@ class PengaturanSekolah(Base):
     id: Mapped[bool] = mapped_column(Boolean, primary_key=True, server_default=text("true"))
     tahun_ajaran: Mapped[str] = mapped_column(Text)
     batas_jam_terlambat: Mapped[time | None] = mapped_column(Time)
+    jam_mulai_absen: Mapped[time | None] = mapped_column(Time)
     updated_at: Mapped[datetime] = _now()
 
 

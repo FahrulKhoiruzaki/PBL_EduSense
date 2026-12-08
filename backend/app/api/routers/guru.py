@@ -43,7 +43,14 @@ from app.schemas.academic import (
     RiwayatKelasOut,
 )
 from app.schemas.parent import RiwayatItemOut
-from app.services import grading_service, guru_service, notification_service, parent_service, periods
+from app.services import (
+    attendance_service,
+    grading_service,
+    guru_service,
+    notification_service,
+    parent_service,
+    periods,
+)
 
 router = APIRouter(prefix="/guru", tags=["guru"])
 router.include_router(notification_router(UserRole.GURU))
@@ -84,6 +91,7 @@ def set_attendance(
     kelas = get_class(db, kode)
     require_mapel(db, guru, kelas)
     siswa = get_student(db, kelas, siswa_id)
+    attendance_service.ensure_attendance_open(db, now)
     guru_service.set_manual_attendance(
         db, siswa=siswa, guru=guru, status=body.status, catatan=body.catatan, now=now
     )
