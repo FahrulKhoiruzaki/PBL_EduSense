@@ -2,12 +2,120 @@
 
 EduSense — sistem informasi sekolah SDN 02 Pakunden (Flutter + FastAPI).
 
-## Menjalankan aplikasi
+## Menjalankan proyek (langkah lengkap)
 
-- **Aplikasi Guru (native/mobile):** `flutter run -t lib/main.dart`
-- **Website Sekolah + Portal Orang Tua + Panel Admin (web):** `flutter run -t lib/main_website.dart -d chrome`
+Perintah di bawah untuk **Windows (PowerShell)**. Buka **dua terminal**: satu untuk backend, satu untuk Flutter.
 
-Detail lengkap ada di [`backend/README.md`](backend/README.md).
+### Prasyarat
+- [Git](https://git-scm.com), [Flutter](https://docs.flutter.dev/get-started/install) (cek: `flutter doctor`), **Python 3.11+**
+- **PostgreSQL 13+** yang sedang berjalan, dan password user `postgres` diketahui
+- Untuk HP Android: aktifkan **Developer Mode** Windows (Settings > System > For developers), kalau tidak `flutter run` gagal dengan "symlink support"
+
+### 1. Ambil kode
+```powershell
+git clone https://github.com/FahrulKhoiruzaki/PBL_EduSense.git
+cd PBL_EduSense
+git checkout develop        # atau feature/alfan
+```
+
+### 2. Backend (sekali saja)
+```powershell
+cd backend
+python -m venv .venv
+.venv\Scripts\python.exe -m pip install -r requirements.txt -r requirements-dev.txt
+copy .env.example .env
+```
+
+Buka `backend\.env` dan isi:
+
+| Variabel | Isi |
+|---|---|
+| `DATABASE_URL` | `postgresql+psycopg://postgres:PASSWORD_POSTGRES_ANDA@localhost:5432/edusense_dev` |
+| `SECRET_KEY` | string acak **minimal 32 karakter**. Buat dengan `.venv\Scripts\python.exe -c "import secrets;print(secrets.token_hex(32))"` |
+| `CORS_ORIGINS` | `http://localhost:8080` (wajib bila Flutter dijalankan di browser) |
+
+Buat database dan isi data awal:
+```powershell
+createdb -U postgres edusense_dev
+.venv\Scripts\python.exe -m scripts.init_db     # membuat tabel + semua migrasi
+.venv\Scripts\python.exe -m scripts.seed        # data demo
+```
+Bila `createdb` tidak dikenali, buat database `edusense_dev` lewat pgAdmin.
+
+> `init_db` aman diulang. **Jalankan lagi setiap kali `git pull` membawa migrasi baru** di
+> `backend/db/migrations/` (kalau terlewat, fitur terkait error, mis. Jadwal Pelajaran).
+
+### 3. Jalankan backend (terminal 1)
+```powershell
+cd backend
+.venv\Scripts\python.exe -m uvicorn app.main:create_app --factory --reload --port 8081 --host 0.0.0.0
+```
+Berhasil bila muncul `Application startup complete`. Cek di browser: `http://localhost:8081/health`.
+
+> Pakai `.venv\Scripts\python.exe -m uvicorn ...` seperti di atas, **bukan** `uvicorn` langsung.
+> Perintahnya tidak bergantung pada `activate`, sehingga tetap jalan walau folder venv dipindah.
+> Jangan menambahkan titik di akhir perintah (`0.0.0.0.` menyebabkan `getaddrinfo failed`).
+
+### 4. Jalankan Flutter (terminal 2)
+Dari folder root proyek:
+```powershell
+flutter pub get
+```
+
+**Di browser:**
+```powershell
+flutter run -d web-server --web-port 8080 --dart-define=API_BASE_URL=http://localhost:8081/api/v1
+```
+Lalu buka `http://localhost:8080`. Tekan `R` di terminal untuk memuat ulang setelah ubah kode.
+
+**Di HP Android** (HP dan laptop harus satu Wi-Fi):
+```powershell
+ipconfig                                  # catat IPv4 Wi-Fi laptop, mis. 192.168.1.20
+flutter devices                           # catat id HP
+flutter run -d <id_hp> --dart-define=API_BASE_URL=http://192.168.1.20:8081/api/v1
+```
+Bila IP laptop berubah (pindah Wi-Fi), pakai IP baru. Kamera di browser butuh `localhost` atau HTTPS.
+
+### 5. Akun demo
+Password semua akun seeder: `Password123`.
+
+| Peran | Email |
+|---|---|
+| Admin | `admin@sdn02.test` |
+| Guru (wali 5A + mapel 5B) | `rina@sdn02.test` |
+| Guru (mapel 5A dan 5B) | `andi@sdn02.test` |
+| Orang tua | `ortu.wijaya@sdn02.test` |
+
+Daftar lengkap ada di [`backend/README.md`](backend/README.md).
+
+### Absensi wajah
+- Secara bawaan backend memakai `FACE_EMBEDDER=mock` (placeholder, **bukan** pengenalan wajah asli).
+  Cukup untuk mencoba alur aplikasi.
+- Untuk pengenalan wajah asli (FaceNet) set `FACE_EMBEDDER=facenet` di `backend\.env` dan pasang paket ML:
+  ```powershell
+  .venv\Scripts\python.exe -m pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+  .venv\Scripts\python.exe -m pip install -r requirements-ml.txt
+  .venv\Scripts\python.exe -m pip install --no-deps facenet-pytorch
+  ```
+  Unduhan torch cukup besar dan bobot model diunduh saat pemakaian pertama.
+- **Data wajah tidak ikut repo.** Siswa demo belum punya wajah: daftarkan lewat aplikasi (wali kelas)
+  sebelum memindai. Pakai 5 foto yang terang, tajam, dan menghadap lurus; foto buruk membuat siswa
+  salah dikenali sebagai orang lain.
+- Model TFLite di HP (`assets/ml/facenet_vggface2_512.tflite`) belum ada di repo. Tanpa file itu,
+  aplikasi mengirim foto dan server yang menghitung. Lihat [`assets/ml/README.md`](assets/ml/README.md).
+- Admin dapat mengatur **Jam mulai absen** dan **Batas jam terlambat** di menu Pengaturan (ikon gerigi).
+  Sebelum jam mulai, pindai wajah dan absen manual ditolak.
+
+### Masalah umum
+| Gejala | Penyebab / solusi |
+|---|---|
+| Login: "Tidak dapat terhubung ke server" | Backend belum jalan, atau `API_BASE_URL` salah, atau port browser belum ada di `CORS_ORIGINS` |
+| `'uvicorn' is not recognized` | Pakai `.venv\Scripts\python.exe -m uvicorn ...` |
+| `ModuleNotFoundError` saat start backend | `.venv\Scripts\python.exe -m pip install -r requirements.txt` |
+| Menu/fitur error setelah `git pull` | Jalankan lagi `python -m scripts.init_db` |
+| `Building with plugins requires symlink support` | Aktifkan Developer Mode Windows |
+| Build Android gagal "AGP" | Perbarui Android Studio / SDK; proyek memakai AGP 9.1.1 |
+| HP tidak bisa login | HP dan laptop beda Wi-Fi, atau firewall menutup port 8081 |
 
 ## Build & Deploy PWA (Orang Tua dan Admin)
 
