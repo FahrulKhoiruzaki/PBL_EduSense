@@ -3,7 +3,8 @@ from datetime import date, datetime
 from decimal import Decimal
 
 from fastapi import APIRouter, Depends, File, Form, Query, Response, UploadFile
-from openpyxl import load_workbook
+from fastapi.responses import StreamingResponse
+from openpyxl import Workbook, load_workbook
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -313,6 +314,37 @@ def import_grades_excel(
         notification_service.notify_parent_of_grade(db, siswa, mapel_nama, nilai.id)
 
     return [NilaiCreatedOut(id=nilai.id) for nilai, _ in created]
+
+
+@router.get("/classes/{kode}/grades/template-excel")
+def download_grade_template(
+    kode: str,
+    guru: Guru = Depends(get_current_guru),
+    db: Session = Depends(get_db),
+):
+    """Mengunduh template Excel nilai kelas. Sheet berisi NIS dan Nama siswa; kolom Nilai dan
+    Keterangan dibiarkan kosong untuk diisi guru."""
+    kelas = get_class(db, kode)
+    require_mapel(db, guru, kelas)
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Template Nilai"
+    ws.append(["NIS", "Nama", "Nilai", "Keterangan"])
+
+    for siswa in sorted(kelas.siswa, key=lambda s: s.nama):
+        ws.append([siswa.nis or "", siswa.nama, None, None])
+
+    buffer = io.BytesIO()
+    wb.save(buffer)
+    buffer.seek(0)
+
+    filename = f"template_nilai_{kode}.xlsx"
+    return StreamingResponse(
+        buffer,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f"attachment; filename={filename}"},
+    )
 
 
 def _grade_for_update(db: Session, guru: Guru, grade_id: int):
