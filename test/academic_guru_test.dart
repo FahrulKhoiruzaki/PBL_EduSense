@@ -182,10 +182,14 @@ void main() {
 
     await t.tap(find.text('Kelas 5A'));
     await t.pumpAndSettle();
-    expect(find.text('Absensi Kelas 5A'), findsOneWidget);
+    await t.ensureVisible(find.text('Lanjutkan'));
+    await t.tap(find.text('Lanjutkan'));
+    await t.pumpAndSettle();
+    expect(find.text('Absensi Kelas'), findsOneWidget);
+    expect(find.text('Kelas 5A'), findsWidgets);
 
-    await t.ensureVisible(find.text('Input Manual').last);
-    await t.tap(find.text('Input Manual').last);
+    await t.scrollUntilVisible(find.text('Input Absensi Manual'), 200);
+    await t.tap(find.text('Input Absensi Manual'));
     await t.pumpAndSettle();
     await t.tap(find.text('Sakit').last);
     await t.pumpAndSettle();

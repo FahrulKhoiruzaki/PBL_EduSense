@@ -86,9 +86,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   }
 
   void _setRole(TeacherRole role) => setState(() {
-        _role = role;
-        _banner = null;
-      });
+    _role = role;
+    _banner = null;
+  });
 
   Future<void> _submit() async {
     if (_busy) return;
@@ -118,6 +118,18 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (!widget.allowRoleSwitch &&
+        _role == TeacherRole.guruMapel &&
+        context.colors.primary != AppColors.guruMapelDark.primary) {
+      return Theme(
+        data: AppTheme.guruMapelDark,
+        child: Builder(builder: _buildLoginBody),
+      );
+    }
+    return _buildLoginBody(context);
+  }
+
+  Widget _buildLoginBody(BuildContext context) {
     final c = context.colors;
     final notice = ref.watch(sessionProvider.select((s) => s.notice));
     return Scaffold(
@@ -128,7 +140,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 40, 16, 24),
               children: [
-                const Align(alignment: Alignment.centerLeft, child: _Monogram()),
+                const Align(
+                  alignment: Alignment.centerLeft,
+                  child: _Monogram(),
+                ),
                 Text(
                   widget.allowRoleSwitch
                       ? 'Masuk'
@@ -199,9 +214,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           height: 24,
                           child: Checkbox(
                             value: _remember,
-                            onChanged: (v) => setState(() => _remember = v ?? false),
+                            onChanged: (v) =>
+                                setState(() => _remember = v ?? false),
                             activeColor: c.primary,
-                            checkColor: c.su,
+                            checkColor: c.onPrimary,
                             side: BorderSide(color: c.si, width: 1.5),
                           ),
                         ),
@@ -224,7 +240,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   ],
                 ),
                 if (_banner != null || notice != null)
-                  InfoBanner(_banner ?? notice!, margin: const EdgeInsets.only(top: 8)),
+                  InfoBanner(
+                    _banner ?? notice!,
+                    margin: const EdgeInsets.only(top: 8),
+                  ),
                 const SizedBox(height: 16),
                 CustomButton(
                   label: _busy ? 'Memuat data…' : 'Masuk',
@@ -291,7 +310,10 @@ class ForgotPasswordScreen extends StatelessWidget {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 40, 16, 24),
               children: [
-                const Align(alignment: Alignment.centerLeft, child: _Monogram()),
+                const Align(
+                  alignment: Alignment.centerLeft,
+                  child: _Monogram(),
+                ),
                 Text('Lupa password', style: context.styleH1Small),
                 const SizedBox(height: 16),
                 CustomCard(
@@ -328,7 +350,8 @@ class ChangePasswordScreen extends ConsumerStatefulWidget {
   final VoidCallback? onSignOut;
 
   @override
-  ConsumerState<ChangePasswordScreen> createState() => _ChangePasswordScreenState();
+  ConsumerState<ChangePasswordScreen> createState() =>
+      _ChangePasswordScreenState();
 }
 
 class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
@@ -351,13 +374,13 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
     final firstError = a.isEmpty
         ? 'Kolom ini wajib diisi.'
         : a.length < 8
-            ? 'Minimal 8 karakter.'
-            : null;
+        ? 'Minimal 8 karakter.'
+        : null;
     final secondError = b.isEmpty
         ? 'Kolom ini wajib diisi.'
         : b != a
-            ? 'Password tidak sama.'
-            : null;
+        ? 'Password tidak sama.'
+        : null;
     setState(() {
       _firstError = firstError;
       _secondError = secondError;
@@ -365,7 +388,9 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
     if (firstError != null || secondError != null) return;
 
     setState(() => _busy = true);
-    final error = await ref.read(sessionProvider.notifier).completePasswordChange(a);
+    final error = await ref
+        .read(sessionProvider.notifier)
+        .completePasswordChange(a);
     if (!mounted) return;
     setState(() {
       _busy = false;
@@ -384,7 +409,10 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 40, 16, 24),
               children: [
-                const Align(alignment: Alignment.centerLeft, child: _Monogram()),
+                const Align(
+                  alignment: Alignment.centerLeft,
+                  child: _Monogram(),
+                ),
                 Text('Ganti password', style: context.styleH1Small),
                 const SizedBox(height: 6),
                 Text(

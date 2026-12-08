@@ -70,9 +70,9 @@ class MainLayout extends ConsumerWidget {
                       color: states.contains(WidgetState.selected)
                           ? c.accent
                           : c.st,
-                      fontSize: 12,
+                      fontSize: 11,
                       fontWeight: states.contains(WidgetState.selected)
-                          ? FontWeight.w600
+                          ? FontWeight.w700
                           : FontWeight.w500,
                     ),
                   ),
@@ -81,7 +81,7 @@ class MainLayout extends ConsumerWidget {
                       color: states.contains(WidgetState.selected)
                           ? c.accent
                           : c.st,
-                      size: 23,
+                      size: 22,
                     ),
                   ),
                 ),
@@ -104,22 +104,22 @@ class MainLayout extends ConsumerWidget {
                   destinations: [
                     const NavigationDestination(
                       icon: Icon(Icons.home_outlined),
-                      selectedIcon: Icon(Icons.home),
+                      selectedIcon: Icon(Icons.home_rounded),
                       label: 'Home',
                     ),
                     const NavigationDestination(
                       icon: Icon(Icons.calendar_month_outlined),
-                      selectedIcon: Icon(Icons.calendar_month),
+                      selectedIcon: Icon(Icons.calendar_month_rounded),
                       label: 'Jadwal',
                     ),
                     const NavigationDestination(
                       icon: Icon(Icons.fact_check_outlined),
-                      selectedIcon: Icon(Icons.fact_check),
+                      selectedIcon: Icon(Icons.fact_check_rounded),
                       label: 'Absen',
                     ),
                     const NavigationDestination(
                       icon: Icon(Icons.grid_view_outlined),
-                      selectedIcon: Icon(Icons.grid_view),
+                      selectedIcon: Icon(Icons.grid_view_rounded),
                       label: 'Kelas',
                     ),
                   ],

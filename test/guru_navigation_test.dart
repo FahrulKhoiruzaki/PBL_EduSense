@@ -58,7 +58,7 @@ void main() {
       expect(Theme.of(navigationElement).brightness, Brightness.dark);
       expect(
         Theme.of(navigationElement).scaffoldBackgroundColor,
-        AppColors.guruMapelDark.bg,
+        AppColors.guruMapelDark.fo,
       );
       expect(
         tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
@@ -72,10 +72,11 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Jadwal Pelajaran'), findsOneWidget);
+      expect(find.text('Jadwal Mengajar'), findsOneWidget);
       expect(find.text('Pilih kelas terlebih dahulu.'), findsOneWidget);
-      expect(find.text('Senin'), findsWidgets);
-      expect(find.text('Sabtu'), findsOneWidget);
+      expect(find.text('Sen'), findsOneWidget);
+      expect(find.text('Jum'), findsOneWidget);
+      expect(find.text('Sab'), findsNothing);
 
       await tester.tap(
         find.descendant(
@@ -85,7 +86,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Pilih Kelas'), findsOneWidget);
-      expect(find.text('Belum ada kelas yang ditugaskan.'), findsOneWidget);
+      expect(find.text('Belum ada kelas tersedia'), findsOneWidget);
 
       await tester.tap(
         find.descendant(

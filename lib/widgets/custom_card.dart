@@ -21,24 +21,33 @@ class CustomCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    final radius = BorderRadius.circular(14);
+    final isGuruDark = c.primary == AppColors.guruMapelDark.primary;
+    final radius = BorderRadius.circular(isGuruDark ? 18 : 14);
 
     final decoration = BoxDecoration(
       borderRadius: radius,
       color: dark ? null : c.su,
       gradient: dark
-          ? const LinearGradient(
-              begin: Alignment(-0.34, -0.94),
-              end: Alignment(0.34, 0.94),
-              colors: [AppColors.darkCardStart, AppColors.darkCardEnd],
+          ? LinearGradient(
+              begin: const Alignment(-0.8, -1),
+              end: const Alignment(0.8, 1),
+              colors: isGuruDark
+                  ? const [Color(0xFF381653), Color(0xFF21132F)]
+                  : const [AppColors.darkCardStart, AppColors.darkCardEnd],
             )
           : null,
-      border: dark ? null : Border.all(color: c.mi),
-      boxShadow: const [
+      border: Border.all(
+        color: dark
+            ? (isGuruDark ? c.accent.withAlpha(70) : Colors.transparent)
+            : c.mi,
+      ),
+      boxShadow: [
         BoxShadow(
-          color: Color(0x1229272D),
-          blurRadius: 2,
-          offset: Offset(0, 1),
+          color: isGuruDark
+              ? c.primary.withAlpha(dark ? 18 : 10)
+              : const Color(0x1229272D),
+          blurRadius: isGuruDark ? 16 : 2,
+          offset: const Offset(0, 2),
         ),
       ],
     );

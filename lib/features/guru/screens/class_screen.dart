@@ -27,38 +27,63 @@ class ClassScreen extends ConsumerWidget {
     final summary = ref.watch(attendanceSummaryProvider);
     final isWali = ref.watch(isWaliProvider);
     final menu = isWali
-        ? <(String, String, Widget)>[
-            ('Nilai', 'Nilai mapel yang Anda ampu', const GradesScreen()),
+        ? <(String, String, IconData, Widget)>[
+            (
+              'Nilai',
+              'Nilai mapel yang Anda ampu',
+              Icons.auto_graph_rounded,
+              const GradesScreen(),
+            ),
             (
               'Rekap Semua Mapel',
               'Nilai mapel yang dapat Anda akses',
+              Icons.table_chart_rounded,
               const ClassReportScreen(),
             ),
             (
               'Statistik Kelas',
               '${summary.percent}% kehadiran',
+              Icons.insights_rounded,
               const StatsScreen(),
             ),
-            ('Now Brief', 'Kondisi kelas saat ini', const NowBriefScreen()),
-            ('Siswa', '${summary.total} siswa', const StudentsScreen()),
+            (
+              'Now Brief',
+              'Kondisi kelas saat ini',
+              Icons.dashboard_rounded,
+              const NowBriefScreen(),
+            ),
+            (
+              'Siswa',
+              '${summary.total} siswa',
+              Icons.groups_rounded,
+              const StudentsScreen(),
+            ),
           ]
-        : <(String, String, Widget)>[
+        : <(String, String, IconData, Widget)>[
             (
               'Nilai',
               'Kelola nilai mata pelajaran yang Anda ampu',
+              Icons.auto_graph_rounded,
               const GradesScreen(),
             ),
             (
               'Statistik Pembelajaran',
               'Capaian nilai dan kelengkapan penilaian',
+              Icons.insights_rounded,
               const StatsScreen(),
             ),
             (
               'Ringkasan Kelas',
               'Kondisi kelas terkini',
+              Icons.dashboard_rounded,
               const NowBriefScreen(),
             ),
-            ('Daftar Siswa', '${summary.total} siswa', const StudentsScreen()),
+            (
+              'Daftar Siswa',
+              '${summary.total} siswa',
+              Icons.groups_rounded,
+              const StudentsScreen(),
+            ),
           ];
 
     return ScreenScaffold(
@@ -68,16 +93,46 @@ class ClassScreen extends ConsumerWidget {
         const ClassPill(),
         TwoColumnGrid(
           children: [
-            for (final (title, subtitle, page) in menu)
+            for (final (title, subtitle, icon, page) in menu)
               CustomCard(
                 margin: EdgeInsets.zero,
                 onTap: () => pushPage(context, page),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(title, style: context.styleH2),
-                    const SizedBox(height: 6),
-                    Text(subtitle, style: context.styleCaption),
+                    if (context.colors.primary ==
+                        AppColors.guruMapelDark.primary) ...[
+                      Container(
+                        width: 42,
+                        height: 42,
+                        decoration: BoxDecoration(
+                          color: context.colors.primarySoft,
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: Icon(
+                          icon,
+                          color: context.colors.accent,
+                          size: 21,
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      Text(title, style: context.styleBold),
+                      const SizedBox(height: 4),
+                      Text(subtitle, style: context.styleCaption),
+                      const SizedBox(height: 8),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: Icon(
+                          Icons.arrow_forward_rounded,
+                          color: context.colors.st,
+                          size: 18,
+                        ),
+                      ),
+                    ] else ...[
+                      Text(title, style: context.styleH2),
+                      const SizedBox(height: 6),
+                      Text(subtitle, style: context.styleCaption),
+                    ],
                   ],
                 ),
               ),

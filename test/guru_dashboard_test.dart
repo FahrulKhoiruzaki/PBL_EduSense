@@ -1,5 +1,7 @@
 import 'package:edu_sense/features/guru/screens/main_layout.dart';
 import 'package:edu_sense/main.dart';
+import 'package:edu_sense/models/academic_models.dart';
+import 'package:edu_sense/models/app_models.dart';
 import 'package:edu_sense/repositories/auth_repository.dart';
 import 'package:edu_sense/repositories/guru_repository.dart';
 import 'package:flutter/material.dart';
@@ -16,8 +18,43 @@ void main() {
     tester,
   ) async {
     await prepareFonts();
+    final guruRepository = FakeGuruRepository();
+    guruRepository.activities = const [
+      ActivityItem(
+        title: 'Absensi kelas 5A',
+        when: 'Hari ini · 07.15',
+        target: NavTarget(AppRoute.attendanceClass),
+      ),
+    ];
+    guruRepository.classReport = ClassReport(
+      period: guruRepository.periods.first,
+      subjects: const [
+        ClassReportSubject(
+          id: 1,
+          code: 'BIN',
+          name: 'Bahasa Indonesia',
+          type: SubjectType.umum,
+          complete: 2,
+          incomplete: 1,
+          notGraded: 0,
+          average: 80,
+        ),
+        ClassReportSubject(
+          id: 2,
+          code: 'MTK',
+          name: 'Matematika',
+          type: SubjectType.umum,
+          complete: 1,
+          incomplete: 1,
+          notGraded: 1,
+          average: 70,
+        ),
+      ],
+      students: const [],
+      note: null,
+    );
     tester.view
-      ..physicalSize = const Size(780, 1688)
+      ..physicalSize = const Size(640, 1688)
       ..devicePixelRatio = 2;
     addTearDown(tester.view.reset);
 
@@ -25,7 +62,7 @@ void main() {
       ProviderScope(
         overrides: [
           authRepositoryProvider.overrideWithValue(FakeAuthRepository()),
-          guruRepositoryProvider.overrideWithValue(FakeGuruRepository()),
+          guruRepositoryProvider.overrideWithValue(guruRepository),
         ],
         child: const AplikasiGuruApp(),
       ),
@@ -39,12 +76,29 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(MainLayout), findsOneWidget);
-    expect(find.text('Selamat pagi, Pak Andi'), findsOneWidget);
-    expect(find.text('Ringkasan hari ini'), findsOneWidget);
-    expect(find.text('Aksi cepat'), findsOneWidget);
-    expect(find.text('Perlu perhatian'), findsOneWidget);
-    expect(find.text('Aktivitas terbaru'), findsOneWidget);
-    expect(find.text('Perkembangan minggu ini'), findsOneWidget);
+    expect(find.text('Pak Andi'), findsNWidgets(2));
+    expect(find.text('Guru Mapel'), findsOneWidget);
+    expect(find.text('Ringkasan Hari Ini'), findsOneWidget);
+    expect(find.text('Perkembangan Kelas'), findsOneWidget);
+    expect(find.text('75'), findsOneWidget);
+    expect(find.text('50%'), findsOneWidget);
+    expect(find.text('3 dari 6 penilaian lengkap'), findsOneWidget);
+    expect(find.text('Aksi Cepat'), findsOneWidget);
+    expect(find.text('Nilai'), findsOneWidget);
+    expect(find.text('Statistik Pembelajaran'), findsOneWidget);
+    expect(find.text('Ringkasan Kelas'), findsOneWidget);
+    expect(find.text('Daftar Siswa'), findsOneWidget);
+    expect(find.text('Perlu Perhatian'), findsOneWidget);
+    expect(find.text('Aktivitas Terbaru'), findsOneWidget);
+    expect(find.text('Absensi kelas 5A'), findsOneWidget);
+    expect(find.text('Kelas aktif'), findsOneWidget);
+
+    await tester.tap(find.text('Kelas aktif'));
+    await tester.pumpAndSettle();
+    expect(find.text('Pilih Kelas'), findsOneWidget);
+    await tester.tap(find.text('Kelas 5B'));
+    await tester.pumpAndSettle();
+    expect(find.text('Kelas 5B'), findsOneWidget);
 
     await tester.tap(find.byTooltip('Notifikasi'));
     await tester.pumpAndSettle();

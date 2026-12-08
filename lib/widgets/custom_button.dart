@@ -42,17 +42,27 @@ class _CustomButtonState extends State<CustomButton> {
     final c = context.colors;
     final enabled = widget.onPressed != null;
 
-    final (Color? background, Color foreground, Color? border) =
-        switch (widget.variant) {
-      ButtonVariant.primary => widget.onDark
-          ? (AppColors.onDarkCard, AppColors.darkCardEnd, null)
-          : (c.primary, c.onPrimary, null),
+    final (
+      Color? background,
+      Color foreground,
+      Color? border,
+    ) = switch (widget.variant) {
+      ButtonVariant.primary =>
+        widget.onDark
+            ? (AppColors.onDarkCard, AppColors.darkCardEnd, null)
+            : (c.primary, c.onPrimary, null),
       ButtonVariant.secondary => (c.primarySoft, c.ink, null),
-      ButtonVariant.outline => widget.onDark
-          ? (null, AppColors.onDarkCard, AppColors.onDarkCardBorder)
-          : (widget.surfaceFill ? c.su : null, c.ink, c.si),
+      ButtonVariant.outline =>
+        widget.onDark
+            ? (null, AppColors.onDarkCard, AppColors.onDarkCardBorder)
+            : (widget.surfaceFill ? c.su : null, c.ink, c.si),
       ButtonVariant.danger => (c.danger, c.su, null),
     };
+    final isGuruDark =
+        c.primary == AppColors.guruMapelDark.primary && !widget.onDark;
+    final isGradientPrimary =
+        isGuruDark && widget.variant == ButtonVariant.primary;
+    final radius = isGuruDark ? 12.0 : 10.0;
 
     final label = Text(
       widget.label,
@@ -82,22 +92,45 @@ class _CustomButtonState extends State<CustomButton> {
       child: Opacity(
         opacity: enabled ? 1 : 0.5,
         child: Material(
-          color: background ?? Colors.transparent,
-          clipBehavior: Clip.antiAlias,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(10),
-            side: border == null ? BorderSide.none : BorderSide(color: border),
-          ),
-          child: InkWell(
-            onTap: widget.onPressed,
-            onTapDown: (_) => _setPressed(true),
-            onTapUp: (_) => _setPressed(false),
-            onTapCancel: () => _setPressed(false),
-            child: ConstrainedBox(
-              constraints: BoxConstraints(minHeight: widget.compact ? 36 : 44),
-              child: Padding(
-                padding: EdgeInsets.symmetric(horizontal: widget.compact ? 12 : 16),
-                child: Center(widthFactor: 1, child: content),
+          color: Colors.transparent,
+          child: Ink(
+            decoration: BoxDecoration(
+              color: isGradientPrimary ? null : background,
+              gradient: isGradientPrimary
+                  ? LinearGradient(
+                      begin: Alignment.centerLeft,
+                      end: Alignment.centerRight,
+                      colors: [c.primary, c.accent],
+                    )
+                  : null,
+              borderRadius: BorderRadius.circular(radius),
+              border: border == null ? null : Border.all(color: border),
+              boxShadow: isGradientPrimary
+                  ? [
+                      BoxShadow(
+                        color: c.primary.withAlpha(55),
+                        blurRadius: 14,
+                        offset: const Offset(0, 5),
+                      ),
+                    ]
+                  : null,
+            ),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(radius),
+              onTap: widget.onPressed,
+              onTapDown: (_) => _setPressed(true),
+              onTapUp: (_) => _setPressed(false),
+              onTapCancel: () => _setPressed(false),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  minHeight: widget.compact ? 36 : (isGuruDark ? 46 : 44),
+                ),
+                child: Padding(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: widget.compact ? 12 : 16,
+                  ),
+                  child: Center(widthFactor: 1, child: content),
+                ),
               ),
             ),
           ),

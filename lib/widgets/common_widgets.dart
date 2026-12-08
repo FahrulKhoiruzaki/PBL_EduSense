@@ -35,22 +35,36 @@ class ScreenScaffold extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final hasBar = backBar || title != null;
+    final isGuruDark =
+        context.colors.primary == AppColors.guruMapelDark.primary;
     return Scaffold(
       body: SafeArea(
         bottom: false,
-        child: ListView(
-          padding: EdgeInsets.fromLTRB(
-            16,
-            hasBar && banner == null ? 8 : 16,
-            16,
-            24,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: isGuruDark
+                ? LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [context.colors.fo, context.colors.bg],
+                  )
+                : null,
+            color: isGuruDark ? null : context.colors.fo,
           ),
-          children: [
-            if (banner != null) InfoBanner(banner!),
-            if (hasBar)
-              ScreenBar(title: title, icon: barIcon, tooltip: barTooltip),
-            ...children,
-          ],
+          child: ListView(
+            padding: EdgeInsets.fromLTRB(
+              16,
+              hasBar && banner == null ? 8 : 16,
+              16,
+              24,
+            ),
+            children: [
+              if (banner != null) InfoBanner(banner!),
+              if (hasBar)
+                ScreenBar(title: title, icon: barIcon, tooltip: barTooltip),
+              ...children,
+            ],
+          ),
         ),
       ),
     );
@@ -73,6 +87,7 @@ class ScreenBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colors;
     return Padding(
       padding: EdgeInsets.only(bottom: bottom),
       child: Transform.translate(
@@ -90,7 +105,13 @@ class ScreenBar extends StatelessWidget {
                   title!,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: context.styleBold,
+                  style: c.primary == AppColors.guruMapelDark.primary
+                      ? context.styleBold.copyWith(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                          color: c.ink,
+                        )
+                      : context.styleBold,
                 ),
               ),
           ],
@@ -278,6 +299,7 @@ class FilterChips extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
+    final isGuruDark = c.primary == AppColors.guruMapelDark.primary;
     return Padding(
       padding: const EdgeInsets.only(top: 8, bottom: 12),
       child: SingleChildScrollView(
@@ -286,8 +308,17 @@ class FilterChips extends StatelessWidget {
           children: [
             for (final (value, label) in options) ...[
               Material(
-                color: selected == value ? c.primary : c.mi,
-                borderRadius: BorderRadius.circular(99),
+                color: selected == value
+                    ? c.primary
+                    : (isGuruDark ? c.su : c.mi),
+                shape: isGuruDark
+                    ? RoundedRectangleBorder(
+                        side: BorderSide(
+                          color: selected == value ? c.primary : c.si,
+                        ),
+                        borderRadius: BorderRadius.circular(99),
+                      )
+                    : const StadiumBorder(),
                 clipBehavior: Clip.antiAlias,
                 child: InkWell(
                   onTap: () => onSelected(value),
@@ -341,7 +372,18 @@ class _SearchFieldState extends ConsumerState<SearchField> {
     return TextField(
       controller: _controller,
       style: context.styleBody,
-      decoration: InputDecoration(hintText: widget.hint),
+      decoration: InputDecoration(
+        hintText: widget.hint,
+        prefixIcon: context.colors.primary == AppColors.guruMapelDark.primary
+            ? const Icon(Icons.search)
+            : null,
+        border: context.colors.primary == AppColors.guruMapelDark.primary
+            ? OutlineInputBorder(
+                borderRadius: BorderRadius.circular(14),
+                borderSide: BorderSide(color: context.colors.si),
+              )
+            : null,
+      ),
       onChanged: (v) =>
           ref.read(searchQueryProvider(widget.scope).notifier).set(v),
     );
@@ -757,34 +799,84 @@ class ClassPill extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final c = context.colors;
     final cls = ref.watch(selectedClassProvider);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Align(
-        alignment: Alignment.centerLeft,
-        child: Material(
-          color: c.su,
-          clipBehavior: Clip.antiAlias,
-          shape: StadiumBorder(side: BorderSide(color: c.si)),
-          child: InkWell(
-            onTap: () => showClassPicker(context),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 44),
-              child: Padding(
-                padding: const EdgeInsets.only(left: 18, right: 12),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      'Kelas $cls',
-                      style: context.styleBold.copyWith(
-                        fontWeight: FontWeight.w600,
+    final info = ref.watch(classSummaryMapProvider)[cls];
+    if (c.primary != AppColors.guruMapelDark.primary) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: Material(
+            color: c.su,
+            clipBehavior: Clip.antiAlias,
+            shape: StadiumBorder(side: BorderSide(color: c.si)),
+            child: InkWell(
+              onTap: () => showClassPicker(context),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 44),
+                child: Padding(
+                  padding: const EdgeInsets.only(left: 18, right: 12),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        'Kelas $cls',
+                        style: context.styleBold.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 2),
-                    const Icon(Icons.keyboard_arrow_down, size: 20),
-                  ],
+                      const SizedBox(width: 2),
+                      const Icon(Icons.keyboard_arrow_down, size: 20),
+                    ],
+                  ),
                 ),
               ),
+            ),
+          ),
+        ),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Material(
+        color: c.su,
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(color: c.si),
+        ),
+        child: InkWell(
+          onTap: () => showClassPicker(context),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            child: Row(
+              children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: c.primarySoft,
+                    borderRadius: BorderRadius.circular(13),
+                  ),
+                  child: Icon(Icons.groups_rounded, color: c.accent, size: 21),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Kelas aktif', style: context.styleCaption),
+                      Text('Kelas $cls', style: context.styleBold),
+                    ],
+                  ),
+                ),
+                if (info != null)
+                  Text(
+                    '${info.studentCount} siswa',
+                    style: context.styleCaption,
+                  ),
+                const SizedBox(width: 4),
+                Icon(Icons.keyboard_arrow_down, color: c.st),
+              ],
             ),
           ),
         ),

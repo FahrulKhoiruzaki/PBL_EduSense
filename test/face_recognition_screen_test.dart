@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:camera/camera.dart';
@@ -13,13 +14,24 @@ import 'package:flutter_test/flutter_test.dart';
 import 'support/harness.dart';
 
 class _FakeCamera implements FaceCamera {
+  _FakeCamera({this.initializeError});
+
+  final CameraUnavailable? initializeError;
   var captures = 0;
+  var initializations = 0;
+  var disposals = 0;
 
   @override
   CameraLensDirection get lensDirection => CameraLensDirection.front;
 
   @override
-  Future<void> initialize({CameraLensDirection preferred = CameraLensDirection.front}) async {}
+  Future<void> initialize({
+    CameraLensDirection preferred = CameraLensDirection.front,
+  }) async {
+    initializations++;
+    final error = initializeError;
+    if (error != null) throw error;
+  }
 
   @override
   Widget buildPreview(BuildContext context) => const SizedBox.expand();
@@ -28,7 +40,9 @@ class _FakeCamera implements FaceCamera {
   Future<Uint8List> capture() async => Uint8List.fromList([++captures]);
 
   @override
-  Future<void> dispose() async {}
+  Future<void> dispose() async {
+    disposals++;
+  }
 }
 
 /// Maju [ms] milidetik lalu satu frame lagi supaya hasil pindai (async) ikut tergambar.
@@ -44,19 +58,30 @@ Future<void> close(WidgetTester tester) async {
 }
 
 void main() {
-  Future<_FakeCamera> open(WidgetTester tester, FaceScanner scanner, {VoidCallback? onManual}) async {
+  Future<_FakeCamera> open(
+    WidgetTester tester,
+    FaceScanner scanner, {
+    Future<void> Function()? onManual,
+    _FakeCamera? suppliedCamera,
+    bool startAtPermission = false,
+  }) async {
     tester.view.physicalSize = const Size(800, 2400);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
 
-    final camera = _FakeCamera();
+    final camera = suppliedCamera ?? _FakeCamera();
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
           faceCameraFactoryProvider.overrideWithValue(() => camera),
           faceScannerProvider.overrideWithValue(scanner),
         ],
-        child: harnessApp(FaceRecognitionScreen(startAtPermission: false, onManualInput: onManual)),
+        child: harnessApp(
+          FaceRecognitionScreen(
+            startAtPermission: startAtPermission,
+            onManualInput: onManual,
+          ),
+        ),
       ),
     );
     await tester.pump(); // kamera selesai dibuka
@@ -66,76 +91,139 @@ void main() {
   FaceMatched match(int id, String name) =>
       FaceMatched(studentId: id, studentName: name, time: '07:41');
 
-  testWidgets('tidak ada tombol Mulai Scan; wajah dipindai otomatis lalu ditandai hijau', (tester) async {
-    var scans = 0;
-    final camera = await open(tester, (cls, image) async {
-      scans++;
-      return match(1, 'Ahmad Rizky');
-    });
+  testWidgets('izin kamera diminta sebelum pemindaian dimulai', (tester) async {
+    final camera = _FakeCamera();
+    await open(
+      tester,
+      (cls, image) async => const FaceNotRecognized(),
+      suppliedCamera: camera,
+      startAtPermission: true,
+    );
 
-    expect(find.text('Mulai Scan'), findsNothing);
-    expect(find.textContaining('berjalan otomatis'), findsOneWidget);
-    expect(find.text('Tercatat hadir: 0 siswa'), findsOneWidget);
-    expect(scans, 0, reason: 'belum dipindai sebelum jeda posisi selesai');
+    expect(find.text('Izin kamera diperlukan'), findsOneWidget);
+    expect(camera.initializations, 0);
 
-    await advance(tester, 1900);
+    await tester.tap(find.text('Izinkan Kamera'));
+    await tester.pump();
+    await tester.pump();
 
-    expect(scans, 1);
-    expect(camera.captures, 1);
-    // Penanda hijau di wajah: centang + nama + keterangan, tanpa kartu hasil.
-    expect(find.byIcon(Icons.check_circle), findsOneWidget);
-    expect(find.text('Ahmad Rizky'), findsWidgets);
-    expect(find.text('Hadir tercatat • 07:41'), findsOneWidget);
-    expect(find.text('Tercatat hadir: 1 siswa'), findsOneWidget);
-    expect(find.text('Absensi Berhasil dicatat'), findsNothing);
+    expect(camera.initializations, 1);
+    expect(find.text('Menunggu wajah'), findsOneWidget);
 
     await close(tester);
   });
 
-  testWidgets('setelah tercatat langsung lanjut ke siswa berikutnya tanpa tombol scan ulang', (tester) async {
-    final queue = [match(1, 'Ahmad Rizky'), match(2, 'Siti Aulia')];
-    var scans = 0;
-    await open(tester, (cls, image) async => queue[scans++]);
+  testWidgets('error izin kamera ditampilkan dengan aksi coba lagi', (
+    tester,
+  ) async {
+    final camera = _FakeCamera(initializeError: const CameraPermissionDenied());
+    await open(
+      tester,
+      (cls, image) async => const FaceNotRecognized(),
+      suppliedCamera: camera,
+    );
 
-    await advance(tester, 1900);
-    expect(find.text('Tercatat hadir: 1 siswa'), findsOneWidget);
-
-    // Tanpa menyentuh apa pun: penanda tampil sebentar, lalu pindai berikutnya.
-    await advance(tester, 2500);
-
-    expect(scans, 2);
-    expect(find.text('Tercatat hadir: 2 siswa'), findsOneWidget);
-    expect(find.text('Siti Aulia'), findsWidgets);
-    expect(find.text('Scan Ulang'), findsNothing);
-    expect(find.text('Scan Siswa Berikutnya'), findsNothing);
+    expect(find.text('Terjadi kesalahan kamera'), findsOneWidget);
+    expect(find.textContaining('Izin kamera ditolak'), findsOneWidget);
+    expect(find.text('Coba Lagi'), findsOneWidget);
+    expect(camera.disposals, 1);
 
     await close(tester);
   });
 
-  testWidgets('siswa yang sudah tercatat ditandai kuning dan tidak menambah hitungan', (tester) async {
-    var scans = 0;
+  testWidgets(
+    'tidak ada tombol Mulai Scan; wajah dipindai otomatis lalu ditandai hijau',
+    (tester) async {
+      var scans = 0;
+      final camera = await open(tester, (cls, image) async {
+        scans++;
+        return match(1, 'Ahmad Rizky');
+      });
+
+      expect(find.text('Mulai Scan'), findsNothing);
+      expect(find.textContaining('berjalan otomatis'), findsOneWidget);
+      expect(find.text('Tercatat hadir: 0 siswa'), findsOneWidget);
+      expect(scans, 0, reason: 'belum dipindai sebelum jeda posisi selesai');
+
+      await advance(tester, 1900);
+
+      expect(scans, 1);
+      expect(camera.captures, 1);
+      // Hasil hijau hanya muncul setelah pemindaian berhasil disimpan.
+      expect(find.byIcon(Icons.check_circle), findsOneWidget);
+      expect(find.text('Ahmad Rizky'), findsWidgets);
+      expect(find.text('Hadir tercatat • 07:41'), findsOneWidget);
+      expect(find.text('Absensi Berhasil'), findsOneWidget);
+      expect(find.text('Tercatat hadir: 1 siswa'), findsOneWidget);
+      expect(find.text('Absensi Berhasil dicatat'), findsNothing);
+
+      await close(tester);
+    },
+  );
+
+  testWidgets(
+    'setelah tercatat langsung lanjut ke siswa berikutnya tanpa tombol scan ulang',
+    (tester) async {
+      final queue = [match(1, 'Ahmad Rizky'), match(2, 'Siti Aulia')];
+      var scans = 0;
+      await open(tester, (cls, image) async => queue[scans++]);
+
+      await advance(tester, 1900);
+      expect(find.text('Tercatat hadir: 1 siswa'), findsOneWidget);
+
+      // Tanpa menyentuh apa pun: penanda tampil sebentar, lalu pindai berikutnya.
+      await advance(tester, 2500);
+
+      expect(scans, 2);
+      expect(find.text('Tercatat hadir: 2 siswa'), findsOneWidget);
+      expect(find.text('Siti Aulia'), findsWidgets);
+      expect(find.text('Scan Ulang'), findsNothing);
+      expect(find.text('Scan Siswa Berikutnya'), findsNothing);
+
+      await close(tester);
+    },
+  );
+
+  testWidgets(
+    'siswa yang sudah tercatat ditandai kuning dan tidak menambah hitungan',
+    (tester) async {
+      var scans = 0;
+      await open(tester, (cls, image) async {
+        scans++;
+        return scans == 1
+            ? match(1, 'Ahmad Rizky')
+            : const FaceDuplicate(
+                studentId: 1,
+                studentName: 'Ahmad Rizky',
+                time: '07:41',
+              );
+      });
+
+      await advance(tester, 1900);
+      await advance(tester, 2500);
+
+      expect(scans, 2);
+      expect(find.text('Sudah tercatat hari ini • 07:41'), findsOneWidget);
+      expect(find.byIcon(Icons.check_circle), findsNothing);
+      expect(
+        find.text('Tercatat hadir: 1 siswa'),
+        findsOneWidget,
+        reason: 'siswa yang sama dipindai dua kali tetap dihitung satu',
+      );
+
+      await close(tester);
+    },
+  );
+
+  testWidgets('siswa yang sudah tercatat sebelumnya ikut dihitung hadir', (
+    tester,
+  ) async {
     await open(tester, (cls, image) async {
-      scans++;
-      return scans == 1
-          ? match(1, 'Ahmad Rizky')
-          : const FaceDuplicate(studentId: 1, studentName: 'Ahmad Rizky', time: '07:41');
-    });
-
-    await advance(tester, 1900);
-    await advance(tester, 2500);
-
-    expect(scans, 2);
-    expect(find.text('Sudah tercatat hari ini • 07:41'), findsOneWidget);
-    expect(find.byIcon(Icons.check_circle), findsNothing);
-    expect(find.text('Tercatat hadir: 1 siswa'), findsOneWidget,
-        reason: 'siswa yang sama dipindai dua kali tetap dihitung satu');
-
-    await close(tester);
-  });
-
-  testWidgets('siswa yang sudah tercatat sebelumnya ikut dihitung hadir', (tester) async {
-    await open(tester, (cls, image) async {
-      return const FaceDuplicate(studentId: 7, studentName: 'Alfan', time: '08:33');
+      return const FaceDuplicate(
+        studentId: 7,
+        studentName: 'Alfan',
+        time: '08:33',
+      );
     });
 
     expect(find.text('Tercatat hadir: 0 siswa'), findsOneWidget);
@@ -148,27 +236,36 @@ void main() {
     await close(tester);
   });
 
-  testWidgets('hitungan menggabungkan siswa baru dan yang sudah tercatat tanpa ganda', (tester) async {
-    final queue = <FaceScanResult>[
-      const FaceDuplicate(studentId: 7, studentName: 'Alfan', time: '08:33'),
-      FaceMatched(studentId: 8, studentName: 'Yanuar', time: '08:40'),
-      const FaceDuplicate(studentId: 7, studentName: 'Alfan', time: '08:33'),
-    ];
-    var scans = 0;
-    await open(tester, (cls, image) async => queue[scans++]);
+  testWidgets(
+    'hitungan menggabungkan siswa baru dan yang sudah tercatat tanpa ganda',
+    (tester) async {
+      final queue = <FaceScanResult>[
+        const FaceDuplicate(studentId: 7, studentName: 'Alfan', time: '08:33'),
+        FaceMatched(studentId: 8, studentName: 'Yanuar', time: '08:40'),
+        const FaceDuplicate(studentId: 7, studentName: 'Alfan', time: '08:33'),
+      ];
+      var scans = 0;
+      await open(tester, (cls, image) async => queue[scans++]);
 
-    await advance(tester, 1900);
-    expect(find.text('Tercatat hadir: 1 siswa'), findsOneWidget);
-    await advance(tester, 2500);
-    expect(find.text('Tercatat hadir: 2 siswa'), findsOneWidget);
-    await advance(tester, 2500);
-    expect(scans, 3);
-    expect(find.text('Tercatat hadir: 2 siswa'), findsOneWidget, reason: 'Alfan tidak dihitung dua kali');
+      await advance(tester, 1900);
+      expect(find.text('Tercatat hadir: 1 siswa'), findsOneWidget);
+      await advance(tester, 2500);
+      expect(find.text('Tercatat hadir: 2 siswa'), findsOneWidget);
+      await advance(tester, 2500);
+      expect(scans, 3);
+      expect(
+        find.text('Tercatat hadir: 2 siswa'),
+        findsOneWidget,
+        reason: 'Alfan tidak dihitung dua kali',
+      );
 
-    await close(tester);
-  });
+      await close(tester);
+    },
+  );
 
-  testWidgets('server lama tanpa id: hasil duplikat dikunci dengan nama', (tester) async {
+  testWidgets('server lama tanpa id: hasil duplikat dikunci dengan nama', (
+    tester,
+  ) async {
     await open(tester, (cls, image) async {
       return const FaceDuplicate(studentName: 'Alfan', time: '08:33');
     });
@@ -181,31 +278,43 @@ void main() {
     await close(tester);
   });
 
-  testWidgets('wajah belum terdaftar: petunjuk merah di layar, lalu terus memindai', (tester) async {
-    var scans = 0;
-    await open(tester, (cls, image) async {
-      scans++;
-      return scans == 1 ? const FaceNotRecognized() : match(1, 'Ahmad Rizky');
-    });
+  testWidgets(
+    'wajah belum terdaftar: petunjuk merah di layar, lalu terus memindai',
+    (tester) async {
+      var scans = 0;
+      await open(tester, (cls, image) async {
+        scans++;
+        return scans == 1 ? const FaceNotRecognized() : match(1, 'Ahmad Rizky');
+      });
 
-    await advance(tester, 1900);
-    expect(find.text('Wajah belum terdaftar'), findsOneWidget);
-    expect(find.text('Coba Lagi'), findsNothing, reason: 'tanpa kartu hasil yang memblokir kamera');
+      await advance(tester, 1900);
+      expect(find.text('Wajah belum terdaftar'), findsOneWidget);
+      expect(
+        find.text('Coba Lagi'),
+        findsNothing,
+        reason: 'tanpa kartu hasil yang memblokir kamera',
+      );
 
-    await advance(tester, 1600);
+      await advance(tester, 1600);
 
-    expect(scans, 2);
-    expect(find.text('Tercatat hadir: 1 siswa'), findsOneWidget);
+      expect(scans, 2);
+      expect(find.text('Tercatat hadir: 1 siswa'), findsOneWidget);
 
-    await close(tester);
-  });
+      await close(tester);
+    },
+  );
 
-  testWidgets('galat jaringan menghentikan pindai dan menawarkan Coba Lagi', (tester) async {
+  testWidgets('galat jaringan menghentikan pindai dan menawarkan Coba Lagi', (
+    tester,
+  ) async {
     var scans = 0;
     await open(tester, (cls, image) async {
       scans++;
       if (scans == 1) {
-        throw const ApiException(type: ApiErrorType.network, message: 'Koneksi terputus');
+        throw const ApiException(
+          type: ApiErrorType.network,
+          message: 'Koneksi terputus',
+        );
       }
       return match(1, 'Ahmad Rizky');
     });
@@ -226,30 +335,62 @@ void main() {
     await close(tester);
   });
 
-  testWidgets('Input Manual tersedia di bilah bawah dan Selesai menutup layar', (tester) async {
+  testWidgets('Input Manual tersedia dan tombol Hentikan Scan menutup kamera', (
+    tester,
+  ) async {
     var manual = 0;
-    await open(
+    final manualSheetClosed = Completer<void>();
+    final camera = await open(
       tester,
       (cls, image) async => const FaceNotRecognized(),
-      onManual: () => manual++,
+      onManual: () async {
+        manual++;
+        await manualSheetClosed.future;
+      },
     );
 
     await tester.tap(find.text('Input Manual'));
+    await tester.pump();
     expect(manual, 1);
-    expect(find.text('Selesai'), findsOneWidget);
+    expect(camera.disposals, 1);
+    expect(
+      camera.initializations,
+      1,
+      reason: 'kamera tetap mati selama input manual terbuka',
+    );
+
+    manualSheetClosed.complete();
+    await tester.pump();
+    await tester.pump();
+    expect(
+      camera.initializations,
+      2,
+      reason: 'kamera dibuka kembali setelah input manual ditutup',
+    );
+    expect(find.text('Hentikan Scan'), findsOneWidget);
+
+    await tester.tap(find.text('Hentikan Scan'));
+    await tester.pump();
+    expect(camera.disposals, 2);
+
+    await advance(tester, 2000);
+    expect(find.byType(FaceRecognitionScreen), findsNothing);
 
     await close(tester);
   });
 
-  testWidgets('menutup layar sebelum jeda selesai tidak memindai dan tidak menyisakan timer', (tester) async {
-    var scans = 0;
-    await open(tester, (cls, image) async {
-      scans++;
-      return const FaceNotRecognized();
-    });
+  testWidgets(
+    'menutup layar sebelum jeda selesai tidak memindai dan tidak menyisakan timer',
+    (tester) async {
+      var scans = 0;
+      await open(tester, (cls, image) async {
+        scans++;
+        return const FaceNotRecognized();
+      });
 
-    await close(tester);
+      await close(tester);
 
-    expect(scans, 0);
-  });
+      expect(scans, 0);
+    },
+  );
 }
