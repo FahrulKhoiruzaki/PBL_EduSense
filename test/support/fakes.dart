@@ -66,6 +66,7 @@ class FakeAdminRepository implements AdminRepository {
   late List<LogAktivitas> log;
   String year = '2026/2027';
   String late = '';
+  String start = '';
   String adminPassword = 'Admin12345';
   ApiException? failFetch;
   ApiException? failMutation;
@@ -89,6 +90,7 @@ class FakeAdminRepository implements AdminRepository {
       log: log,
       academicYear: year,
       lateLimit: late,
+      startTime: start,
     );
   }
 
@@ -261,9 +263,14 @@ class FakeAdminRepository implements AdminRepository {
   }
 
   @override
-  Future<void> saveSettings({required String academicYear, required String lateLimit}) async {
+  Future<void> saveSettings({
+    required String academicYear,
+    required String lateLimit,
+    String startTime = '',
+  }) async {
     year = academicYear;
     late = lateLimit;
+    start = startTime;
   }
 
   // Kelola Website (CMS)

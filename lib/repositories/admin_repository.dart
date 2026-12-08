@@ -66,7 +66,11 @@ abstract interface class AdminRepository {
 
   Future<void> changeMyPassword({required String oldPassword, required String newPassword});
 
-  Future<void> saveSettings({required String academicYear, required String lateLimit});
+  Future<void> saveSettings({
+    required String academicYear,
+    required String lateLimit,
+    String startTime = '',
+  });
 
   // Kelola Website (CMS)
 
@@ -233,6 +237,7 @@ class ApiAdminRepository implements AdminRepository {
       ]..sort((a, b) => b.time.compareTo(a.time)),
       academicYear: settings['tahun_ajaran'] as String? ?? '',
       lateLimit: settings['batas_jam_terlambat'] as String? ?? '',
+      startTime: settings['jam_mulai_absen'] as String? ?? '',
       activePeriod: settings['periode_aktif'] as String?,
     );
   }
@@ -354,12 +359,17 @@ class ApiAdminRepository implements AdminRepository {
   }
 
   @override
-  Future<void> saveSettings({required String academicYear, required String lateLimit}) async {
+  Future<void> saveSettings({
+    required String academicYear,
+    required String lateLimit,
+    String startTime = '',
+  }) async {
     await _api.put(
       AdminPaths.settings,
       body: {
         'tahun_ajaran': academicYear,
         'batas_jam_terlambat': lateLimit.isEmpty ? null : lateLimit,
+        'jam_mulai_absen': startTime.isEmpty ? null : startTime,
       },
     );
   }
