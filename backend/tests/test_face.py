@@ -78,6 +78,8 @@ def test_enrolled_face_is_recorded_present_with_the_face_method(client, db, auth
         "kelas": "5A",
         "waktu": "07:41:05",
         "status": "H",
+        "nis": None,
+        "akurasi": 1.0,
     }
     (row,) = attendance_rows(db)
     assert row.siswa_id == school["ahmad"].id
