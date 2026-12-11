@@ -55,6 +55,8 @@ void main() {
     expect(container.read(selectedKidIndexProvider), 1);
     expect(find.text('90'), findsOneWidget);
 
+    await t.ensureVisible(find.text('Lihat Statistik'));
+    await t.pumpAndSettle();
     await t.tap(find.text('Lihat Statistik'));
     await t.pumpAndSettle();
     expect(find.text('Riwayat klasifikasi'), findsOneWidget);
@@ -143,6 +145,8 @@ void main() {
     expect(find.text('Literasi 85'), findsOneWidget);
     expect(find.text('6 Okt 2026 · Nilai'), findsOneWidget);
 
+    await t.ensureVisible(find.text('Klasifikasi').first);
+    await t.pumpAndSettle();
     await t.tap(find.text('Klasifikasi').first);
     await t.pumpAndSettle();
     expect(find.text('Literasi 85'), findsNothing);
@@ -159,6 +163,8 @@ void main() {
     expect(find.text('Bu Rina'), findsOneWidget);
     expect(find.text('2026/2027'), findsOneWidget);
 
+    await t.ensureVisible(find.text('Data tidak sesuai? Hubungi sekolah via WhatsApp'));
+    await t.pumpAndSettle();
     await t.tap(find.text('Data tidak sesuai? Hubungi sekolah via WhatsApp'));
     await t.pump();
     expect(find.text('Membuka WhatsApp…'), findsOneWidget);
