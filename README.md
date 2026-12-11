@@ -15,7 +15,7 @@ Perintah di bawah untuk **Windows (PowerShell)**. Buka **dua terminal**: satu un
 ```powershell
 git clone https://github.com/FahrulKhoiruzaki/PBL_EduSense.git
 cd PBL_EduSense
-git checkout develop        # atau feature/alfan
+git checkout develop        
 ```
 
 ### 2. Backend (sekali saja)
@@ -33,6 +33,10 @@ Buka `backend\.env` dan isi:
 | `DATABASE_URL` | `postgresql+psycopg://postgres:PASSWORD_POSTGRES_ANDA@localhost:5432/edusense_dev` |
 | `SECRET_KEY` | string acak **minimal 32 karakter**. Buat dengan `.venv\Scripts\python.exe -c "import secrets;print(secrets.token_hex(32))"` |
 | `CORS_ORIGINS` | `http://localhost:8080` (wajib bila Flutter dijalankan di browser) |
+
+> `.env.example` sudah menyetel `FACE_EMBEDDER=facenet` (pengenalan wajah asli). Pasang paket ML
+> seperti di [Absensi wajah](#absensi-wajah), atau ubah ke `FACE_EMBEDDER=mock` bila hanya ingin
+> mencoba alur aplikasi tanpa model.
 
 Buat database dan isi data awal:
 ```powershell
@@ -89,20 +93,28 @@ Password semua akun seeder: `Password123`.
 Daftar lengkap ada di [`backend/README.md`](backend/README.md).
 
 ### Absensi wajah
-- Secara bawaan backend memakai `FACE_EMBEDDER=mock` (placeholder, **bukan** pengenalan wajah asli).
-  Cukup untuk mencoba alur aplikasi.
-- Untuk pengenalan wajah asli (FaceNet) set `FACE_EMBEDDER=facenet` di `backend\.env` dan pasang paket ML:
+- `.env.example` sudah menyetel `FACE_EMBEDDER=facenet` (FaceNet asli). Bila hanya ingin mencoba
+  alur aplikasi tanpa model, ubah menjadi `FACE_EMBEDDER=mock` — nilai itu hanya placeholder,
+  **bukan** pengenalan wajah sungguhan.
+- Paket ML untuk `facenet`:
   ```powershell
   .venv\Scripts\python.exe -m pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
   .venv\Scripts\python.exe -m pip install -r requirements-ml.txt
   .venv\Scripts\python.exe -m pip install --no-deps facenet-pytorch
   ```
   Unduhan torch cukup besar dan bobot model diunduh saat pemakaian pertama.
+- Ambang pengenalan dapat diatur di `backend\.env`: `FACE_MATCH_THRESHOLD=0.7145` (cosine minimum),
+  `FACE_MIN_MARGIN=0.05` (selisih minimum dengan siswa terbaik kedua), dan
+  `FACE_MAX_PHOTOS_PER_STUDENT=5` (maksimum embedding per siswa).
 - **Data wajah tidak ikut repo.** Siswa demo belum punya wajah: daftarkan lewat aplikasi (wali kelas)
   sebelum memindai. Pakai 5 foto yang terang, tajam, dan menghadap lurus; foto buruk membuat siswa
-  salah dikenali sebagai orang lain.
-- Model TFLite di HP (`assets/ml/facenet_vggface2_512.tflite`) belum ada di repo. Tanpa file itu,
-  aplikasi mengirim foto dan server yang menghitung. Lihat [`assets/ml/README.md`](assets/ml/README.md).
+  salah dikenali sebagai orang lain. Pendaftaran baru **menambah** vektor (maks. 5 per siswa);
+  tombol **Hapus Pendaftaran Wajah** menghapus semuanya, jadi daftar ulang setelahnya hanya
+  menyimpan vektor terbaru.
+- Model TFLite di HP sudah ada di repo (`assets/ml/facenet_vggface2_512.tflite`, ±47 MB): aplikasi
+  Android/iOS menghitung embedding di perangkat dan hanya mengirim vektor. Di web, desktop, atau bila
+  berkas model tidak tersedia, aplikasi mengirim foto dan server yang menghitung. Lihat
+  [`assets/ml/README.md`](assets/ml/README.md).
 - Admin dapat mengatur **Jam mulai absen** dan **Batas jam terlambat** di menu Pengaturan (ikon gerigi).
   Sebelum jam mulai, pindai wajah dan absen manual ditolak.
 
