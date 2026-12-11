@@ -646,7 +646,7 @@ class _FaceRecognitionScreenState extends ConsumerState<FaceRecognitionScreen>
           const SizedBox(height: 6),
           _infoRow(
             context,
-            'Akurasi cocok',
+            'Akurasi',
             accuracy != null ? '${(accuracy * 100).toStringAsFixed(1)}%' : '—',
             valueColor: statusColor,
           ),
