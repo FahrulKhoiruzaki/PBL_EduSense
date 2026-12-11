@@ -115,6 +115,7 @@ def scan_face(
     """
     kelas = get_class(db, kode)
     require_mapel(db, guru, kelas)
+    attendance_service.ensure_attendance_open(db, now)
 
     not_recognized = FaceScanOut(
         hasil="tidak_dikenali",

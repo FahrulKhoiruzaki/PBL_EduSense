@@ -20,14 +20,23 @@ class Avatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
+    final isGuruDark = c.primary == AppColors.guruMapelDark.primary;
     final circle = Container(
       width: size,
       height: size,
       alignment: Alignment.center,
-      decoration: BoxDecoration(color: c.mi, shape: BoxShape.circle),
+      decoration: BoxDecoration(
+        color: isGuruDark ? c.primarySoft : c.mi,
+        shape: BoxShape.circle,
+        border: isGuruDark ? Border.all(color: c.accent.withAlpha(100)) : null,
+      ),
       child: Text(
         initials(name),
-        style: context.styleBadge.copyWith(fontSize: fontSize, color: c.ink),
+        style: context.styleBadge.copyWith(
+          fontSize: fontSize,
+          color: isGuruDark ? c.accent : c.ink,
+          fontWeight: isGuruDark ? FontWeight.w700 : null,
+        ),
       ),
     );
 

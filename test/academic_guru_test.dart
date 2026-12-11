@@ -36,25 +36,33 @@ final guruPeriods = <AcademicPeriod>[
   ),
 ];
 
-Future<FakeGuruRepository> _boot(WidgetTester t,
-    {FakeGuruRepository? guru, bool wali = false}) async {
+Future<FakeGuruRepository> _boot(
+  WidgetTester t, {
+  FakeGuruRepository? guru,
+  bool wali = false,
+}) async {
   await prepareFonts();
   t.view.physicalSize = const Size(780, 1688);
   t.view.devicePixelRatio = 2;
   addTearDown(t.view.reset);
 
   final repo = guru ?? FakeGuruRepository();
-  await t.pumpWidget(ProviderScope(
-    overrides: [
-      authRepositoryProvider.overrideWithValue(FakeAuthRepository()),
-      guruRepositoryProvider.overrideWithValue(repo),
-    ],
-    child: const AplikasiGuruApp(),
-  ));
+  await t.pumpWidget(
+    ProviderScope(
+      overrides: [
+        authRepositoryProvider.overrideWithValue(FakeAuthRepository()),
+        guruRepositoryProvider.overrideWithValue(repo),
+      ],
+      child: const AplikasiGuruApp(),
+    ),
+  );
   await t.pumpAndSettle();
   await t.tap(find.text(wali ? 'Wali Kelas' : 'Guru Mapel'));
   await t.pumpAndSettle();
-  await t.enterText(find.byType(TextField).at(0), wali ? 'bu.rina@contoh.id' : 'pak.andi@contoh.id');
+  await t.enterText(
+    find.byType(TextField).at(0),
+    wali ? 'bu.rina@contoh.id' : 'pak.andi@contoh.id',
+  );
   await t.enterText(find.byType(TextField).at(1), 'Guru12345');
   await t.tap(find.text('Masuk').last);
   await t.pumpAndSettle();
@@ -95,7 +103,8 @@ Distribution _dist(List<int> n, {String? kelas}) {
 }
 
 /// Periode untuk riwayat pada rapor siswa (mimetik `periode` backend).
-AcademicPeriod _period(int id, String year, int semester, DateTime start) => AcademicPeriod(
+AcademicPeriod _period(int id, String year, int semester, DateTime start) =>
+    AcademicPeriod(
       id: id,
       academicYear: year,
       semester: semester,
@@ -122,7 +131,13 @@ StudentReport _reportWithHistory(
     numerasi: null,
     classification: null,
     summary: const ReportSummary(
-        subjects: 0, complete: 0, incomplete: 0, notGraded: 0, noComponents: 0, average: null),
+      subjects: 0,
+      complete: 0,
+      incomplete: 0,
+      notGraded: 0,
+      noComponents: 0,
+      average: null,
+    ),
     subjects: const [],
     history: [
       for (final p in periods)
@@ -150,10 +165,49 @@ StudentReport _reportWithHistory(
 void main() {
   final errors = captureErrors();
 
-  testWidgets('grade form: subject and component come from the admin setup', (t) async {
+  testWidgets('attendance class picker keeps manual status entry available', (
+    t,
+  ) async {
+    final guru = FakeGuruRepository();
+    await _boot(t, guru: guru);
+
+    await t.tap(
+      find.descendant(
+        of: find.byType(NavigationBar),
+        matching: find.text('Absen'),
+      ),
+    );
+    await t.pumpAndSettle();
+    expect(find.text('Kelas 5A'), findsOneWidget);
+
+    await t.tap(find.text('Kelas 5A'));
+    await t.pumpAndSettle();
+    await t.ensureVisible(find.text('Lanjutkan'));
+    await t.tap(find.text('Lanjutkan'));
+    await t.pumpAndSettle();
+    expect(find.text('Absensi Kelas'), findsOneWidget);
+    expect(find.text('Kelas 5A'), findsWidgets);
+
+    await t.scrollUntilVisible(find.text('Input Absensi Manual'), 200);
+    await t.tap(find.text('Input Absensi Manual'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Sakit').last);
+    await t.pumpAndSettle();
+
+    expect(guru.attendanceCalls, [(1, AttendanceStatus.sakit, '')]);
+    await t.pump(const Duration(seconds: 3));
+    expect(errors, isEmpty);
+  });
+
+  testWidgets('grade form: subject and component come from the admin setup', (
+    t,
+  ) async {
     final guru = await _boot(t);
     await _openGrades(t);
-    expect(find.textContaining('Bahasa Indonesia · Ulangan Harian'), findsOneWidget);
+    expect(
+      find.textContaining('Bahasa Indonesia · Ulangan Harian'),
+      findsOneWidget,
+    );
 
     await t.tap(find.text('+ Tambah Nilai'));
     await t.pumpAndSettle();
@@ -169,11 +223,14 @@ void main() {
     await _choose(t, 'Bahasa Indonesia', 'Bahasa Jawa (Muatan Lokal)');
     expect(find.text('Praktik'), findsOneWidget);
     expect(
-      find.text('Komponen ini tidak dihitung untuk nilai akhir berbobot mapel.'),
+      find.text(
+        'Komponen ini tidak dihitung untuk nilai akhir berbobot mapel.',
+      ),
       findsOneWidget,
     );
 
     await t.enterText(find.byType(TextField).at(0), '91');
+    await t.ensureVisible(find.text('Simpan Nilai').last);
     await t.tap(find.text('Simpan Nilai'));
     await t.pumpAndSettle();
     final sent = guru.createdGrades.single;
@@ -199,7 +256,9 @@ void main() {
     await t.tap(find.text('+ Tambah Nilai'));
     await t.pumpAndSettle();
     expect(
-      find.text('Komponen penilaian untuk mapel Anda pada periode ini belum ditetapkan admin.'),
+      find.text(
+        'Komponen penilaian untuk mapel Anda pada periode ini belum ditetapkan admin.',
+      ),
       findsOneWidget,
     );
     await t.tap(find.text('Tutup'));
@@ -208,79 +267,146 @@ void main() {
     expect(errors, isEmpty);
   });
 
-  testWidgets('period filter reloads class data for the chosen semester', (t) async {
+  testWidgets('period filter reloads class data for the chosen semester', (
+    t,
+  ) async {
     final guru = await _boot(t);
     await _openGrades(t);
     expect(guru.classDataPeriods.last, isNull);
 
-    await _choose(t, 'Semester Ganjil 2026/2027 (aktif)', 'Semester Genap 2025/2026');
+    await _choose(
+      t,
+      'Semester Ganjil 2026/2027 (aktif)',
+      'Semester Genap 2025/2026',
+    );
     expect(guru.classDataPeriods.last, 1);
     expect(errors, isEmpty);
   });
 
-  testWidgets('wali: stats screen shows classification counts, percentages and comparison', (t) async {
-    final guru = FakeGuruRepository();
-    guru.classification = ClassificationSummary(
-      period: guru.periods.first,
-      rule: const ClassificationRule(
-        method: ClassificationMethod.average,
-        mahirMin: 80,
-        cukupMin: 65,
-      ),
-      overall: _dist([2, 1, 1]),
-      perClass: [_dist([2, 1, 1], kelas: '5A')],
-      comparison: PeriodComparison(
-        period: guru.periods.last,
-        before: _dist([1, 2, 1]),
-        now: _dist([2, 1, 1]),
-        compared: 4,
-        up: 1,
-        down: 0,
-        same: 3,
-      ),
-      note: null,
-    );
-    await _boot(t, guru: guru, wali: true);
-    await t.tap(find.text('Kelas').last);
-    await t.pumpAndSettle();
-    await t.tap(find.text('Statistik Kelas'));
-    await t.pumpAndSettle();
+  testWidgets(
+    'wali: stats screen shows classification counts, percentages and comparison',
+    (t) async {
+      final guru = FakeGuruRepository();
+      guru.classification = ClassificationSummary(
+        period: guru.periods.first,
+        rule: const ClassificationRule(
+          method: ClassificationMethod.average,
+          mahirMin: 80,
+          cukupMin: 65,
+        ),
+        overall: _dist([2, 1, 1]),
+        perClass: [
+          _dist([2, 1, 1], kelas: '5A'),
+        ],
+        comparison: PeriodComparison(
+          period: guru.periods.last,
+          before: _dist([1, 2, 1]),
+          now: _dist([2, 1, 1]),
+          compared: 4,
+          up: 1,
+          down: 0,
+          same: 3,
+        ),
+        note: null,
+      );
+      await _boot(t, guru: guru, wali: true);
+      await t.tap(find.text('Kelas').last);
+      await t.pumpAndSettle();
+      await t.tap(find.text('Statistik Kelas'));
+      await t.pumpAndSettle();
 
-    expect(find.text('2 siswa · 50%'), findsOneWidget);
-    expect(find.text('1 siswa · 25%'), findsNWidgets(2));
-    expect(find.textContaining('4 dari 6 siswa terklasifikasi'), findsOneWidget);
-    expect(find.textContaining('Mahir ≥ 80'), findsOneWidget);
-    // Revisi final: grafik tren Literasi/Numerasi kelas diganti grafik akademik
-    // (Rekap Semua Mapel); statistik hanya menampilkan tren kehadiran mingguan.
-    expect(find.text('Tren nilai Literasi kelas'), findsNothing);
-    expect(find.text('Tren nilai Numerasi kelas'), findsNothing);
-    await t.scrollUntilVisible(find.text('Naik 1 · Tetap 3 · Turun 0'), 200);
-    expect(find.text('Naik 1 · Tetap 3 · Turun 0'), findsOneWidget);
-    expect(errors, isEmpty);
-  });
+      expect(find.text('2 siswa · 50%'), findsOneWidget);
+      expect(find.text('1 siswa · 25%'), findsNWidgets(2));
+      expect(
+        find.textContaining('4 dari 6 siswa terklasifikasi'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Mahir ≥ 80'), findsOneWidget);
+      // Revisi final: grafik tren Literasi/Numerasi kelas diganti grafik akademik
+      // (Rekap Semua Mapel); statistik hanya menampilkan tren kehadiran mingguan.
+      expect(find.text('Tren nilai Literasi kelas'), findsNothing);
+      expect(find.text('Tren nilai Numerasi kelas'), findsNothing);
+      await t.scrollUntilVisible(find.text('Naik 1 · Tetap 3 · Turun 0'), 200);
+      expect(find.text('Naik 1 · Tetap 3 · Turun 0'), findsOneWidget);
+      expect(errors, isEmpty);
+    },
+  );
 
-  testWidgets('stats screen tells when the rule or period is not set', (t) async {
+  testWidgets('learning stats explains when assigned-subject data is empty', (
+    t,
+  ) async {
     await _boot(t);
     await t.tap(find.text('Kelas').last);
     await t.pumpAndSettle();
-    await t.tap(find.text('Statistik Kelas'));
+    await t.tap(find.text('Statistik Pembelajaran'));
     await t.pumpAndSettle();
-    expect(find.text('Periode akademik aktif belum ditetapkan admin.'), findsOneWidget);
+    expect(
+      find.text('Belum ada mata pelajaran yang ditugaskan di kelas 5A.'),
+      findsOneWidget,
+    );
     expect(errors, isEmpty);
   });
 
-  testWidgets('recap per subject lists component averages and final score', (t) async {
+  testWidgets('learning stats show actual assigned-subject averages', (
+    t,
+  ) async {
+    final guru = FakeGuruRepository()
+      ..classReport = ClassReport(
+        period: guruPeriods.first,
+        subjects: const [
+          ClassReportSubject(
+            id: 10,
+            code: 'BIN',
+            name: 'Bahasa Indonesia',
+            type: SubjectType.umum,
+            complete: 2,
+            incomplete: 1,
+            notGraded: 0,
+            average: 85.5,
+          ),
+        ],
+        students: const [
+          ClassReportStudent(id: 1, name: 'Ahmad Rizky', cells: []),
+          ClassReportStudent(id: 2, name: 'Siti Aulia', cells: []),
+          ClassReportStudent(id: 3, name: 'Siswa Lima 3', cells: []),
+        ],
+        note: null,
+      );
+    await _boot(t, guru: guru);
+    await t.tap(find.text('Kelas').last);
+    await t.pumpAndSettle();
+    await t.tap(find.text('Statistik Pembelajaran'));
+    await t.pumpAndSettle();
+
+    expect(find.text('Bahasa Indonesia'), findsOneWidget);
+    expect(find.text('85.5'), findsOneWidget);
+    expect(
+      find.text('2 lengkap · 1 belum lengkap · 0 belum dinilai'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Mahir'), findsNothing);
+    expect(errors, isEmpty);
+  });
+
+  testWidgets('recap per subject lists component averages and final score', (
+    t,
+  ) async {
     await _boot(t);
     await _openGrades(t);
     await t.tap(find.text('Rekap per Mapel'));
     await t.pumpAndSettle();
-    expect(find.text('Bahasa Indonesia · Semester Ganjil 2026/2027'), findsOneWidget);
+    expect(
+      find.text('Bahasa Indonesia · Semester Ganjil 2026/2027'),
+      findsOneWidget,
+    );
     expect(find.text('85'), findsNWidgets(2));
     expect(find.text('—'), findsOneWidget);
     expect(errors, isEmpty);
   });
 
-  testWidgets('guru mapel does not see Literasi/Numerasi aggregates', (t) async {
+  testWidgets('guru mapel does not see Literasi/Numerasi aggregates', (
+    t,
+  ) async {
     await _boot(t); // Guru Mapel (pak.andi)
 
     // Beranda: blok tren dan baris mingguan Literasi/Numerasi disembunyikan.
@@ -292,49 +418,57 @@ void main() {
     expect(find.text('Literasi'), findsNothing);
     expect(find.text('Numerasi'), findsNothing);
 
-    // Statistik kelas: StatCard dan grafik tren Literasi/Numerasi disembunyikan.
+    // Statistik pembelajaran hanya menampilkan data mata pelajaran yang diampu.
     await t.tap(find.text('Kelas').last);
     await t.pumpAndSettle();
-    await t.tap(find.text('Statistik Kelas'));
+    expect(find.text('Daftar Siswa'), findsOneWidget);
+    expect(find.text('Ringkasan Kelas'), findsOneWidget);
+    expect(find.text('Rekap Semua Mapel'), findsNothing);
+    expect(find.text('Now Brief'), findsNothing);
+    await t.tap(find.text('Statistik Pembelajaran'));
     await t.pumpAndSettle();
+    expect(find.text('Statistik Pembelajaran'), findsOneWidget);
     expect(find.text('Tren nilai Literasi kelas'), findsNothing);
     expect(find.text('Tren nilai Numerasi kelas'), findsNothing);
     expect(errors, isEmpty);
   });
 
-  testWidgets('wali kelas: no Literasi/Numerasi charts anywhere (final revision)', (t) async {
-    await _boot(t, wali: true); // Wali Kelas (bu.rina, wali 5A)
+  testWidgets(
+    'wali kelas: no Literasi/Numerasi charts anywhere (final revision)',
+    (t) async {
+      await _boot(t, wali: true); // Wali Kelas (bu.rina, wali 5A)
 
-    // Beranda wali: blok tren dan baris mingguan Literasi/Numerasi disembunyikan.
-    expect(find.text('Rata-rata Literasi'), findsNothing);
-    expect(find.text('Rata-rata Numerasi'), findsNothing);
+      // Beranda wali: blok tren dan baris mingguan Literasi/Numerasi disembunyikan.
+      expect(find.text('Rata-rata Literasi'), findsNothing);
+      expect(find.text('Rata-rata Numerasi'), findsNothing);
 
-    // Layar nilai: kartu rata-rata Literasi/Numerasi disembunyikan.
-    await _openGrades(t);
-    expect(find.text('Literasi'), findsNothing);
-    expect(find.text('Numerasi'), findsNothing);
+      // Layar nilai: kartu rata-rata Literasi/Numerasi disembunyikan.
+      await _openGrades(t);
+      expect(find.text('Literasi'), findsNothing);
+      expect(find.text('Numerasi'), findsNothing);
 
-    // Statistik kelas: grafik tren Literasi/Numerasi tidak ada.
-    await t.tap(find.text('Kelas').last);
-    await t.pumpAndSettle();
-    await t.tap(find.text('Statistik Kelas'));
-    await t.pumpAndSettle();
-    expect(find.text('Tren nilai Literasi kelas'), findsNothing);
-    expect(find.text('Tren nilai Numerasi kelas'), findsNothing);
+      // Statistik wali tetap menampilkan layar lama tanpa grafik Literasi/Numerasi.
+      await t.tap(find.text('Kelas').last);
+      await t.pumpAndSettle();
+      await t.tap(find.text('Statistik Kelas'));
+      await t.pumpAndSettle();
+      expect(find.text('Tren nilai Literasi kelas'), findsNothing);
+      expect(find.text('Tren nilai Numerasi kelas'), findsNothing);
 
-    // Detail siswa: kartu skor dan grafik mingguan Literasi/Numerasi disembunyikan.
-    await t.tap(find.text('Kelas').last);
-    await t.pumpAndSettle();
-    await t.tap(find.text('Siswa'));
-    await t.pumpAndSettle();
-    await t.tap(find.text('Ahmad Rizky'));
-    await t.pumpAndSettle();
-    expect(find.text('Skor Literasi'), findsNothing);
-    expect(find.text('Skor Numerasi'), findsNothing);
-    expect(find.text('Perkembangan Literasi'), findsNothing);
-    expect(find.text('Perkembangan Numerasi'), findsNothing);
-    expect(errors, isEmpty);
-  });
+      // Detail siswa: kartu skor dan grafik mingguan Literasi/Numerasi disembunyikan.
+      await t.tap(find.text('Kelas').last);
+      await t.pumpAndSettle();
+      await t.tap(find.text('Siswa'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Ahmad Rizky'));
+      await t.pumpAndSettle();
+      expect(find.text('Skor Literasi'), findsNothing);
+      expect(find.text('Skor Numerasi'), findsNothing);
+      expect(find.text('Perkembangan Literasi'), findsNothing);
+      expect(find.text('Perkembangan Numerasi'), findsNothing);
+      expect(errors, isEmpty);
+    },
+  );
 
   test('GradeInput keeps the component id', () {
     final input = GradeInput(
@@ -348,27 +482,32 @@ void main() {
     expect(input.componentId, 5);
   });
 
-  testWidgets('guru mapel class report: active semester only, no period filter or class history',
-      (t) async {
-    final guru = FakeGuruRepository();
-    await _boot(t, guru: guru); // Guru Mapel (pak.andi, mapel 5A & 5B)
-    await t.tap(find.text('Kelas').last);
-    await t.pumpAndSettle();
-    await t.tap(find.text('Rekap Semua Mapel'));
-    await t.pumpAndSettle();
+  testWidgets(
+    'teacher learning stats use assigned-subject report without history',
+    (t) async {
+      final guru = FakeGuruRepository();
+      await _boot(t, guru: guru); // Guru Mapel (pak.andi, mapel 5A & 5B)
+      await t.tap(find.text('Kelas').last);
+      await t.pumpAndSettle();
+      await t.tap(find.text('Statistik Pembelajaran'));
+      await t.pumpAndSettle();
 
-    // §4/§11: tanpa pemilih periode — guru mapel hanya melihat periode aktif.
-    expect(find.byType(PeriodSelector), findsNothing);
-    // §4: tanpa grafik riwayat kelas di halaman kelas guru mapel.
-    expect(find.text('Perkembangan rata-rata nilai kelas'), findsNothing);
-    // Backend tidak pernah dipanggil untuk riwayat (fake melempar 403 untuk guru mapel).
-    expect(guru.classHistoryCalls, isEmpty);
-    // Data kelas tetap dimuat untuk periode aktif saja (periode null = aktif).
-    expect(guru.classDataPeriods.where((p) => p != null), isEmpty);
-    expect(errors, isEmpty);
-  });
+      expect(
+        find.text('Belum ada mata pelajaran yang ditugaskan di kelas 5A.'),
+        findsOneWidget,
+      );
+      // Guru mapel tanpa pemilih periode — hanya periode aktif melalui provider.
+      expect(find.byType(PeriodSelector), findsNothing);
+      expect(find.text('Perkembangan rata-rata nilai kelas'), findsNothing);
+      expect(guru.classHistoryCalls, isEmpty);
+      expect(guru.classDataPeriods.where((p) => p != null), isEmpty);
+      expect(errors, isEmpty);
+    },
+  );
 
-  testWidgets('wali class report: period filter and class history chart shown', (t) async {
+  testWidgets('wali class report: period filter and class history chart shown', (
+    t,
+  ) async {
     final guru = FakeGuruRepository()
       ..classReport = ClassReport(
         period: guruPeriods.first,
@@ -376,13 +515,15 @@ void main() {
         students: const [],
         note: null,
       )
-      ..classHistory = ClassHistory(periods: [
-        ClassHistoryPeriod(
-          period: guruPeriods.last,
-          average: 80,
-          subjects: const [],
-        ),
-      ]);
+      ..classHistory = ClassHistory(
+        periods: [
+          ClassHistoryPeriod(
+            period: guruPeriods.last,
+            average: 80,
+            subjects: const [],
+          ),
+        ],
+      );
     await _boot(t, guru: guru, wali: true);
     await t.tap(find.text('Kelas').last);
     await t.pumpAndSettle();
@@ -396,76 +537,86 @@ void main() {
     expect(errors, isEmpty);
   });
 
-  testWidgets('guru mapel student detail: development charts appear only after selection',
-      (t) async {
-    final guru = FakeGuruRepository();
-    final periods = [
-      _period(1, '2025/2026', 2, DateTime(2026, 1, 5)),
-      _period(2, '2026/2027', 1, DateTime(2026, 7, 13)),
-    ];
-    guru.studentReports = {
-      // Riwayat untuk siswa 1: hanya dua periode terakhir (server memotong pre-assignment).
-      ('5A', 1): _reportWithHistory(
-        () => const [(id: 10, name: 'Bahasa Indonesia', score: 85)],
-        periods: periods,
-      ),
-    };
-    await _boot(t, guru: guru);
-    await t.tap(find.text('Kelas').last);
-    await t.pumpAndSettle();
-    await t.tap(find.text('Siswa'));
-    await t.pumpAndSettle();
+  testWidgets(
+    'guru mapel student detail: development charts appear only after selection',
+    (t) async {
+      final guru = FakeGuruRepository();
+      final periods = [
+        _period(1, '2025/2026', 2, DateTime(2026, 1, 5)),
+        _period(2, '2026/2027', 1, DateTime(2026, 7, 13)),
+      ];
+      guru.studentReports = {
+        // Riwayat untuk siswa 1: hanya dua periode terakhir (server memotong pre-assignment).
+        ('5A', 1): _reportWithHistory(
+          () => const [(id: 10, name: 'Bahasa Indonesia', score: 85)],
+          periods: periods,
+        ),
+      };
+      await _boot(t, guru: guru);
+      await t.tap(find.text('Kelas').last);
+      await t.pumpAndSettle();
+      await t.tap(find.text('Daftar Siswa'));
+      await t.pumpAndSettle();
 
-    // §5/§11: grafik individual hanya muncul setelah siswa dipilih.
-    expect(find.text('Perkembangan akademik siswa'), findsNothing);
-    await t.tap(find.text('Ahmad Rizky'));
-    await t.pumpAndSettle();
-    expect(find.text('Perkembangan akademik siswa'), findsOneWidget);
-    // Mode default: Semua semester (rata-rata per periode).
-    expect(find.text('Semua semester'), findsOneWidget);
-    expect(find.text('Per mapel'), findsOneWidget);
-    // Riwayat dibatasi server: hanya periode yang dikirim backend yang digambar.
-    expect(guru.studentReportCalls.map((c) => c.$2), contains(1));
-    expect(errors, isEmpty);
-  });
+      // §5/§11: grafik individual hanya muncul setelah siswa dipilih.
+      expect(find.text('Perkembangan akademik siswa'), findsNothing);
+      await t.tap(find.text('Ahmad Rizky'));
+      await t.pumpAndSettle();
+      expect(find.text('Perkembangan akademik siswa'), findsOneWidget);
+      // Mode default: Semua semester (rata-rata per periode).
+      expect(find.text('Semua semester'), findsOneWidget);
+      expect(find.text('Per mapel'), findsOneWidget);
+      // Riwayat dibatasi server: hanya periode yang dikirim backend yang digambar.
+      expect(guru.studentReportCalls.map((c) => c.$2), contains(1));
+      expect(errors, isEmpty);
+    },
+  );
 
-  testWidgets('per-mapel mode shows only subjects present in the scoped history', (t) async {
-    final guru = FakeGuruRepository();
-    final periods = [
-      _period(1, '2025/2026', 2, DateTime(2026, 1, 5)),
-      _period(2, '2026/2027', 1, DateTime(2026, 7, 13)),
-    ];
-    guru.studentReports = {
-      ('5A', 1): _reportWithHistory(
-        // Guru mapel hanya mengampu Bahasa Indonesia — matematika tidak pernah dikirim server.
-        () => const [(id: 10, name: 'Bahasa Indonesia', score: 85)],
-        periods: periods,
-      ),
-    };
-    await _boot(t, guru: guru);
-    await t.tap(find.text('Kelas').last);
-    await t.pumpAndSettle();
-    await t.tap(find.text('Siswa'));
-    await t.pumpAndSettle();
-    await t.tap(find.text('Ahmad Rizky'));
-    await t.pumpAndSettle();
+  testWidgets(
+    'per-mapel mode shows only subjects present in the scoped history',
+    (t) async {
+      final guru = FakeGuruRepository();
+      final periods = [
+        _period(1, '2025/2026', 2, DateTime(2026, 1, 5)),
+        _period(2, '2026/2027', 1, DateTime(2026, 7, 13)),
+      ];
+      guru.studentReports = {
+        ('5A', 1): _reportWithHistory(
+          // Guru mapel hanya mengampu Bahasa Indonesia — matematika tidak pernah dikirim server.
+          () => const [(id: 10, name: 'Bahasa Indonesia', score: 85)],
+          periods: periods,
+        ),
+      };
+      await _boot(t, guru: guru);
+      await t.tap(find.text('Kelas').last);
+      await t.pumpAndSettle();
+      await t.tap(find.text('Daftar Siswa'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Ahmad Rizky'));
+      await t.pumpAndSettle();
 
-    // Segmen ada di bawah lipatan — gulir dulu sebelum menekannya.
-    await t.scrollUntilVisible(find.text('Per mapel'), 200);
-    await t.pumpAndSettle();
-    await t.tap(find.text('Per mapel'));
-    await t.pumpAndSettle();
-    // Dropdown hanya memuat mapel pada riwayat yang dapat diakses.
-    expect(find.text('Bahasa Indonesia'), findsWidgets);
-    expect(find.text('Matematika'), findsNothing);
-    // Panel grafik per mapel ada di bawah lipatan — gulir sampai terlihat.
-    await t.scrollUntilVisible(find.text('Perkembangan nilai Bahasa Indonesia'), 200);
-    await t.pumpAndSettle();
-    expect(find.text('Perkembangan nilai Bahasa Indonesia'), findsOneWidget);
-    expect(errors, isEmpty);
-  });
+      // Segmen ada di bawah lipatan — gulir dulu sebelum menekannya.
+      await t.scrollUntilVisible(find.text('Per mapel'), 200);
+      await t.pumpAndSettle();
+      await t.tap(find.text('Per mapel'));
+      await t.pumpAndSettle();
+      // Dropdown hanya memuat mapel pada riwayat yang dapat diakses.
+      expect(find.text('Bahasa Indonesia'), findsWidgets);
+      expect(find.text('Matematika'), findsNothing);
+      // Panel grafik per mapel ada di bawah lipatan — gulir sampai terlihat.
+      await t.scrollUntilVisible(
+        find.text('Perkembangan nilai Bahasa Indonesia'),
+        200,
+      );
+      await t.pumpAndSettle();
+      expect(find.text('Perkembangan nilai Bahasa Indonesia'), findsOneWidget);
+      expect(errors, isEmpty);
+    },
+  );
 
-  testWidgets('history with a null final score is skipped, not drawn as zero', (t) async {
+  testWidgets('history with a null final score is skipped, not drawn as zero', (
+    t,
+  ) async {
     final guru = FakeGuruRepository();
     final periods = [
       _period(1, '2025/2026', 2, DateTime(2026, 1, 5)),
@@ -482,19 +633,39 @@ void main() {
         numerasi: null,
         classification: null,
         summary: const ReportSummary(
-            subjects: 0, complete: 0, incomplete: 0, notGraded: 0, noComponents: 0, average: null),
+          subjects: 0,
+          complete: 0,
+          incomplete: 0,
+          notGraded: 0,
+          noComponents: 0,
+          average: null,
+        ),
         subjects: const [],
         history: [
           // Periode 1 tanpa nilai akhir (null) — tidak boleh jadi titik nol.
           ReportHistoryPeriod(
             period: periods[0],
             classification: null,
-            subjects: const [(id: 10, name: 'Bahasa Indonesia', status: GradeStatus.belumLengkap, finalScore: null)],
+            subjects: const [
+              (
+                id: 10,
+                name: 'Bahasa Indonesia',
+                status: GradeStatus.belumLengkap,
+                finalScore: null,
+              ),
+            ],
           ),
           ReportHistoryPeriod(
             period: periods[1],
             classification: null,
-            subjects: const [(id: 10, name: 'Bahasa Indonesia', status: GradeStatus.lengkap, finalScore: 85)],
+            subjects: const [
+              (
+                id: 10,
+                name: 'Bahasa Indonesia',
+                status: GradeStatus.lengkap,
+                finalScore: 85,
+              ),
+            ],
           ),
         ],
         legacyGrades: 0,
@@ -506,7 +677,7 @@ void main() {
     await _boot(t, guru: guru);
     await t.tap(find.text('Kelas').last);
     await t.pumpAndSettle();
-    await t.tap(find.text('Siswa'));
+    await t.tap(find.text('Daftar Siswa'));
     await t.pumpAndSettle();
     await t.tap(find.text('Ahmad Rizky'));
     await t.pumpAndSettle();
@@ -516,7 +687,10 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.text('Per mapel'));
     await t.pumpAndSettle();
-    await t.scrollUntilVisible(find.text('Perkembangan nilai Bahasa Indonesia'), 200);
+    await t.scrollUntilVisible(
+      find.text('Perkembangan nilai Bahasa Indonesia'),
+      200,
+    );
     await t.pumpAndSettle();
     // Panel grafik per mapel (kartu "Riwayat nilai akhir" di atasnya juga memuat nama
     // periode, maka pencarian dibatasi ke dalam panel grafik ini saja).
@@ -529,11 +703,17 @@ void main() {
     await t.tap(find.descendant(of: panel, matching: find.text('Lihat tabel')));
     await t.pumpAndSettle();
     expect(
-      find.descendant(of: panel, matching: find.text('Semester Ganjil 2026/2027')),
+      find.descendant(
+        of: panel,
+        matching: find.text('Semester Ganjil 2026/2027'),
+      ),
       findsOneWidget,
     );
     expect(
-      find.descendant(of: panel, matching: find.text('Semester Genap 2025/2026')),
+      find.descendant(
+        of: panel,
+        matching: find.text('Semester Genap 2025/2026'),
+      ),
       findsNothing,
     );
     expect(errors, isEmpty);

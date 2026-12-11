@@ -266,7 +266,7 @@ def get_settings(_: Admin = Depends(get_current_admin), db: Session = Depends(ge
 def save_settings(
     body: SettingsIn, admin: Admin = Depends(get_current_admin), db: Session = Depends(get_db)
 ) -> Response:
-    admin_service.save_settings(db, admin.user, body.tahun_ajaran, body.batas_jam_terlambat)
+    admin_service.save_settings(db, admin.user, body.tahun_ajaran, body.batas_jam_terlambat, body.jam_mulai_absen)
     return _no_content()
 
 

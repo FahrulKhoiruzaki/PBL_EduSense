@@ -128,7 +128,7 @@ def _clean_database(database_url: str) -> None:
         ]
         conn.execute(f"TRUNCATE {', '.join(tables)} RESTART IDENTITY CASCADE")
         conn.execute(
-            "UPDATE pengaturan_sekolah SET batas_jam_terlambat = NULL, tahun_ajaran = '2026/2027'"
+            "UPDATE pengaturan_sekolah SET batas_jam_terlambat = NULL, jam_mulai_absen = NULL, tahun_ajaran = '2026/2027'"
         )
         conn.execute(
             "UPDATE profil_sekolah SET nama = DEFAULT, kota = DEFAULT, npsn = NULL, alamat = NULL,"

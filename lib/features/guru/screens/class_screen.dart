@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../navigation/app_router.dart';
 import '../widgets/period_selector.dart';
 import '../../../core/theme.dart';
+import '../../../models/academic_models.dart';
 import '../../../models/app_models.dart';
 import '../../../providers/app_providers.dart';
 import '../../../widgets/async_body.dart';
@@ -24,18 +25,66 @@ class ClassScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final summary = ref.watch(attendanceSummaryProvider);
-
-    final menu = <(String, String, Widget)>[
-      ('Nilai', 'Nilai mapel yang Anda ampu', const GradesScreen()),
-      (
-        'Rekap Semua Mapel',
-        'Nilai mapel yang dapat Anda akses',
-        const ClassReportScreen(),
-      ),
-      ('Statistik Kelas', '${summary.percent}% kehadiran', const StatsScreen()),
-      ('Now Brief', 'Kondisi kelas saat ini', const NowBriefScreen()),
-      ('Siswa', '${summary.total} siswa', const StudentsScreen()),
-    ];
+    final isWali = ref.watch(isWaliProvider);
+    final menu = isWali
+        ? <(String, String, IconData, Widget)>[
+            (
+              'Nilai',
+              'Nilai mapel yang Anda ampu',
+              Icons.auto_graph_rounded,
+              const GradesScreen(),
+            ),
+            (
+              'Rekap Semua Mapel',
+              'Nilai mapel yang dapat Anda akses',
+              Icons.table_chart_rounded,
+              const ClassReportScreen(),
+            ),
+            (
+              'Statistik Kelas',
+              '${summary.percent}% kehadiran',
+              Icons.insights_rounded,
+              const StatsScreen(),
+            ),
+            (
+              'Now Brief',
+              'Kondisi kelas saat ini',
+              Icons.dashboard_rounded,
+              const NowBriefScreen(),
+            ),
+            (
+              'Siswa',
+              '${summary.total} siswa',
+              Icons.groups_rounded,
+              const StudentsScreen(),
+            ),
+          ]
+        : <(String, String, IconData, Widget)>[
+            (
+              'Nilai',
+              'Kelola nilai mata pelajaran yang Anda ampu',
+              Icons.auto_graph_rounded,
+              const GradesScreen(),
+            ),
+            (
+              'Statistik Pembelajaran',
+              'Capaian nilai dan kelengkapan penilaian',
+              Icons.insights_rounded,
+              const StatsScreen(),
+            ),
+            (
+              'Ringkasan Kelas',
+              'Kondisi kelas terkini',
+              Icons.dashboard_rounded,
+              const NowBriefScreen(),
+            ),
+            (
+              'Daftar Siswa',
+              '${summary.total} siswa',
+              Icons.groups_rounded,
+              const StudentsScreen(),
+            ),
+          ];
 
     return ScreenScaffold(
       children: [
@@ -44,16 +93,46 @@ class ClassScreen extends ConsumerWidget {
         const ClassPill(),
         TwoColumnGrid(
           children: [
-            for (final (title, subtitle, page) in menu)
+            for (final (title, subtitle, icon, page) in menu)
               CustomCard(
                 margin: EdgeInsets.zero,
                 onTap: () => pushPage(context, page),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(title, style: context.styleH2),
-                    const SizedBox(height: 6),
-                    Text(subtitle, style: context.styleCaption),
+                    if (context.colors.primary ==
+                        AppColors.guruMapelDark.primary) ...[
+                      Container(
+                        width: 42,
+                        height: 42,
+                        decoration: BoxDecoration(
+                          color: context.colors.primarySoft,
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: Icon(
+                          icon,
+                          color: context.colors.accent,
+                          size: 21,
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      Text(title, style: context.styleBold),
+                      const SizedBox(height: 4),
+                      Text(subtitle, style: context.styleCaption),
+                      const SizedBox(height: 8),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: Icon(
+                          Icons.arrow_forward_rounded,
+                          color: context.colors.st,
+                          size: 18,
+                        ),
+                      ),
+                    ] else ...[
+                      Text(title, style: context.styleH2),
+                      const SizedBox(height: 6),
+                      Text(subtitle, style: context.styleCaption),
+                    ],
                   ],
                 ),
               ),
@@ -69,9 +148,29 @@ class StatsScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final isWali = ref.watch(isWaliProvider);
+    final cls = ref.watch(selectedClassProvider);
+    if (!isWali) {
+      return ScreenScaffold(
+        title: 'Statistik Pembelajaran',
+        children: [
+          ref
+              .watch(classReportProvider(cls))
+              .when(
+                loading: () => const LoadingList(count: 3),
+                error: (e, _) => ErrorRetry(
+                  error: e,
+                  onRetry: () => ref.invalidate(classReportProvider(cls)),
+                ),
+                data: (report) =>
+                    _TeacherLearningStats(report: report, classCode: cls),
+              ),
+        ],
+      );
+    }
+
     final summary = ref.watch(attendanceSummaryProvider);
     final data = ref.watch(currentClassDataProvider);
-    final cls = ref.watch(selectedClassProvider);
     final classification = ref.watch(classClassificationProvider(cls));
 
     return ScreenScaffold(
@@ -94,7 +193,8 @@ class StatsScreen extends ConsumerWidget {
                 loading: () => const LoadingList(count: 1, height: 96),
                 error: (e, _) => ErrorRetry(
                   error: e,
-                  onRetry: () => ref.invalidate(classClassificationProvider(cls)),
+                  onRetry: () =>
+                      ref.invalidate(classClassificationProvider(cls)),
                 ),
                 data: (s) => ClassificationSummaryView(s),
               ),
@@ -102,7 +202,79 @@ class StatsScreen extends ConsumerWidget {
           ),
         ),
         ...classTrendCharts(data),
-        Text('Klasifikasi adalah alat bantu, bukan penilaian akhir.', style: context.styleCaption),
+        Text(
+          'Klasifikasi adalah alat bantu, bukan penilaian akhir.',
+          style: context.styleCaption,
+        ),
+      ],
+    );
+  }
+}
+
+class _TeacherLearningStats extends StatelessWidget {
+  const _TeacherLearningStats({required this.report, required this.classCode});
+
+  final ClassReport report;
+  final String classCode;
+
+  @override
+  Widget build(BuildContext context) {
+    if (report.period == null) {
+      return EmptyState(
+        report.note ?? 'Periode akademik aktif belum ditetapkan admin.',
+      );
+    }
+    if (report.subjects.isEmpty) {
+      return EmptyState(
+        'Belum ada mata pelajaran yang ditugaskan di kelas $classCode.',
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Periode ${report.period!.label}', style: context.styleMuted),
+        const SizedBox(height: 12),
+        TwoColumnGrid(
+          children: [
+            StatCard(label: 'Siswa', value: '${report.students.length}'),
+            StatCard(
+              label: 'Mata pelajaran',
+              value: '${report.subjects.length}',
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        for (final subject in report.subjects)
+          CustomCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(subject.name, style: context.styleBold),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Text('Rata-rata nilai akhir', style: context.styleCaption),
+                    const Spacer(),
+                    Text(
+                      subject.average == null
+                          ? 'Belum ada nilai'
+                          : formatScore(subject.average),
+                      style: context.styleBold.copyWith(
+                        color: context.colors.accent,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  '${subject.complete} lengkap · ${subject.incomplete} belum lengkap · '
+                  '${subject.notGraded} belum dinilai',
+                  style: context.styleCaption,
+                ),
+              ],
+            ),
+          ),
       ],
     );
   }
@@ -116,7 +288,6 @@ class NowBriefScreen extends ConsumerWidget {
     final summary = ref.watch(attendanceSummaryProvider);
     final distribution = ref.watch(distributionProvider);
     final declining = ref.watch(decliningCountProvider);
-    final data = ref.watch(currentClassDataProvider);
     final activities = ref.watch(activitiesProvider);
 
     final cards = <(String, String, String, Widget)>[
@@ -127,10 +298,10 @@ class NowBriefScreen extends ConsumerWidget {
         const AttendanceClassScreen(),
       ),
       (
-        'Kondisi akademik',
+        'Kehadiran kelas',
         '${summary.percent}% kehadiran',
-        data.period == null ? 'Lihat tren mingguan di Statistik Kelas' : 'Periode: ${data.period!.label}',
-        const StatsScreen(),
+        '${summary.absent} siswa belum hadir',
+        const AttendanceClassScreen(),
       ),
       (
         'Perlu perhatian',
@@ -140,18 +311,23 @@ class NowBriefScreen extends ConsumerWidget {
       ),
       (
         'Perubahan terbaru',
-        activities.isNotEmpty ? activities[0].title : 'Belum ada aktivitas terbaru.',
+        activities.isNotEmpty
+            ? activities[0].title
+            : 'Belum ada aktivitas terbaru.',
         activities.length > 1 ? activities[1].title : '',
         const HistoryScreen(),
       ),
     ];
 
     return ScreenScaffold(
-      title: 'Now Brief',
+      title: ref.watch(isWaliProvider) ? 'Now Brief' : 'Ringkasan Kelas',
       children: [
         Padding(
           padding: const EdgeInsets.only(bottom: 12),
-          child: Text('Kondisi kelas saat ini (data terbaru dari server)', style: context.styleMuted),
+          child: Text(
+            'Kondisi kelas saat ini (data terbaru dari server)',
+            style: context.styleMuted,
+          ),
         ),
         for (final (kick, headline, detail, page) in cards)
           CustomCard(

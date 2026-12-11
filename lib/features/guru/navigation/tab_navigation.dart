@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../providers/app_providers.dart';
 
 final tabNavigatorKeys = List.generate(
-  3,
+  4,
   (i) => GlobalKey<NavigatorState>(debugLabel: 'tab$i'),
 );
 

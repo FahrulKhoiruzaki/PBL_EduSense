@@ -76,8 +76,14 @@ class AdminDataNotifier extends AsyncNotifier<AdminDataset> {
   Future<void> deleteAccount(AccountType type, String id) =>
       _run(() => _repo.deleteAccount(type, id));
 
-  Future<void> saveSettings({required String academicYear, required String lateLimit}) =>
-      _run(() => _repo.saveSettings(academicYear: academicYear, lateLimit: lateLimit));
+  Future<void> saveSettings({
+    required String academicYear,
+    required String lateLimit,
+    String startTime = '',
+  }) =>
+      _run(
+        () => _repo.saveSettings(academicYear: academicYear, lateLimit: lateLimit, startTime: startTime),
+      );
 
   Future<void> changeMyPassword({required String oldPassword, required String newPassword}) =>
       _repo.changeMyPassword(oldPassword: oldPassword, newPassword: newPassword);

@@ -136,6 +136,26 @@ def test_arrival_after_the_school_limit_is_recorded_as_late(client, db, auth, sc
     assert attendance_rows(db)[0].status is StatusAbsensi.TERLAMBAT
 
 
+def test_scan_before_the_start_time_is_refused_and_records_nothing(client, db, auth, school):
+    enroll(client, auth, school, school["ahmad"], image(1))
+    db.execute(update(PengaturanSekolah).values(jam_mulai_absen=time(8, 0)))
+    db.commit()
+
+    response = scan(client, auth, image(1))
+
+    assert response.status_code == 409
+    assert "08:00" in response.json()["message"]
+    assert attendance_rows(db) == []
+
+
+def test_scan_at_or_after_the_start_time_is_accepted(client, db, auth, school):
+    enroll(client, auth, school, school["ahmad"], image(1))
+    db.execute(update(PengaturanSekolah).values(jam_mulai_absen=time(7, 41)))
+    db.commit()
+
+    assert scan(client, auth, image(1)).json()["hasil"] == "cocok"
+
+
 def test_arrival_before_the_limit_is_present_on_time(client, db, auth, school):
     db.execute(update(PengaturanSekolah).values(batas_jam_terlambat=time(7, 45)))
     db.commit()
