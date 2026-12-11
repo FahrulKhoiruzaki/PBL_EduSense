@@ -79,7 +79,7 @@ def test_enrolled_face_is_recorded_present_with_the_face_method(client, db, auth
         "waktu": "07:41:05",
         "status": "H",
         "nis": None,
-        "akurasi": 1.0,
+        "Kecocokan": 1.0,
     }
     (row,) = attendance_rows(db)
     assert row.siswa_id == school["ahmad"].id
@@ -97,6 +97,9 @@ def test_scanning_the_same_student_twice_reports_a_duplicate_and_keeps_one_row(c
 
     assert second["hasil"] == "duplikat" and second["kode"] == "FaceDuplicate"
     assert second["nama"] == "Ahmad Rizky" and second["waktu"] == "07:41:05"
+    # Kecocokan tetap dikirim walau siswa sudah tercatat, agar layar absensi
+    # menampilkan angka kemiripan, bukan tanda "—".
+    assert second["Kecocokan"] is not None
     assert len(attendance_rows(db)) == 1
 
 

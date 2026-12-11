@@ -186,7 +186,7 @@ def scan_face(
             kelas=kelas.nama_kelas,
             waktu=str(result.waktu) if result.waktu else None,
             nis=siswa.nis,
-            akurasi=round(match.similarity, 4),
+            Kecocokan=round(match.similarity, 4),
         )
 
     return FaceScanOut(
@@ -197,7 +197,7 @@ def scan_face(
         waktu=str(result.waktu),
         status=result.status.value,
         nis=siswa.nis,
-        akurasi=round(match.similarity, 4),
+        Kecocokan=round(match.similarity, 4),
     )
 
 

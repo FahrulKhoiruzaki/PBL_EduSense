@@ -163,9 +163,9 @@ void main() {
       expect(find.byIcon(Icons.check_circle), findsOneWidget);
       expect(find.textContaining('Ahmad Rizky'), findsWidgets);
       expect(find.text('Hadir tercatat • 07:41'), findsOneWidget);
-      // Identitas sesuai data tersimpan: NIS dan akurasi kemiripan.
+      // Identitas sesuai data tersimpan: NIS dan Kecocokan kemiripan.
       expect(find.textContaining('NIS 12345'), findsOneWidget);
-      expect(find.text('Akurasi'), findsOneWidget);
+      expect(find.text('Kecocokan'), findsOneWidget);
       expect(find.text('87.0%'), findsOneWidget);
       expect(find.textContaining('Tercatat hadir: 1 siswa'), findsOneWidget);
       expect(find.text('Absensi Berhasil dicatat'), findsNothing);
@@ -220,7 +220,7 @@ void main() {
       expect(scans, 2);
       expect(find.text('Sudah tercatat hari ini • 07:41'), findsOneWidget);
       expect(find.byIcon(Icons.check_circle), findsNothing);
-      // Akurasi tetap ditampilkan walau sudah absen: bukti model mengenali wajahnya.
+      // Kecocokan tetap ditampilkan walau sudah absen: bukti model mengenali wajahnya.
       expect(find.textContaining('NIS 12345'), findsOneWidget);
       expect(find.text('91.0%'), findsOneWidget);
       expect(

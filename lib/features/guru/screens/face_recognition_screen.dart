@@ -609,7 +609,7 @@ class _FaceRecognitionScreenState extends ConsumerState<FaceRecognitionScreen>
   }
 
   /// Kartu data hasil pindai: identitas siswa sesuai data tersimpan, status
-  /// kehadiran, tingkat akurasi kemiripan wajah, dan jam real-time.
+  /// kehadiran, tingkat Kecocokan kemiripan wajah, dan jam real-time.
   Widget _infoCard(BuildContext context, bool scanning) {
     final identified = _mark == _Mark.matched || _mark == _Mark.duplicate;
     final accuracy = _markAccuracy;
@@ -646,7 +646,7 @@ class _FaceRecognitionScreenState extends ConsumerState<FaceRecognitionScreen>
           const SizedBox(height: 6),
           _infoRow(
             context,
-            'Akurasi',
+            'Kecocokan',
             accuracy != null ? '${(accuracy * 100).toStringAsFixed(1)}%' : '—',
             valueColor: statusColor,
           ),

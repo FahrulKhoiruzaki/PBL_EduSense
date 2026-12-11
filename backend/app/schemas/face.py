@@ -15,7 +15,7 @@ class FaceScanOut(BaseModel):
     status: str | None = None
     nis: str | None = None
     # Kemiripan wajah terbaik (0..1) untuk kecocokan; kosong bila tidak dikenali.
-    akurasi: float | None = None
+    Kecocokan: float | None = None
 
 
 class FaceEnrollOut(BaseModel):
