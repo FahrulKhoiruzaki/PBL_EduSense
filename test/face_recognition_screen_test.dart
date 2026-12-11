@@ -165,7 +165,7 @@ void main() {
       expect(find.text('Hadir tercatat • 07:41'), findsOneWidget);
       // Identitas sesuai data tersimpan: NIS dan akurasi kemiripan.
       expect(find.textContaining('NIS 12345'), findsOneWidget);
-      expect(find.text('Akurasi cocok'), findsOneWidget);
+      expect(find.text('Akurasi'), findsOneWidget);
       expect(find.text('87.0%'), findsOneWidget);
       expect(find.textContaining('Tercatat hadir: 1 siswa'), findsOneWidget);
       expect(find.text('Absensi Berhasil dicatat'), findsNothing);
