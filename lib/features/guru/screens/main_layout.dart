@@ -59,70 +59,80 @@ class MainLayout extends ConsumerWidget {
                 ],
               ),
             )
-          : DecoratedBox(
-              decoration: BoxDecoration(
-                border: Border(top: BorderSide(color: c.mi)),
+          : Padding(
+              padding: EdgeInsets.only(
+                bottom: MediaQuery.paddingOf(themedContext).bottom,
               ),
-              child: NavigationBarTheme(
-                data: NavigationBarThemeData(
-                  labelTextStyle: WidgetStateProperty.resolveWith(
-                    (states) => TextStyle(
-                      color: states.contains(WidgetState.selected)
-                          ? c.accent
-                          : c.st,
-                      fontSize: 11,
-                      fontWeight: states.contains(WidgetState.selected)
-                          ? FontWeight.w700
-                          : FontWeight.w500,
+              child: MediaQuery.removePadding(
+                context: themedContext,
+                removeBottom: true,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    border: Border(top: BorderSide(color: c.mi)),
+                  ),
+                  child: NavigationBarTheme(
+                    data: NavigationBarThemeData(
+                      labelTextStyle: WidgetStateProperty.resolveWith(
+                        (states) => TextStyle(
+                          color: states.contains(WidgetState.selected)
+                              ? c.accent
+                              : c.st,
+                          fontSize: 11,
+                          fontWeight: states.contains(WidgetState.selected)
+                              ? FontWeight.w700
+                              : FontWeight.w500,
+                        ),
+                      ),
+                      iconTheme: WidgetStateProperty.resolveWith(
+                        (states) => IconThemeData(
+                          color: states.contains(WidgetState.selected)
+                              ? c.accent
+                              : c.st,
+                          size: 22,
+                        ),
+                      ),
+                    ),
+                    child: NavigationBar(
+                      height: GuruDesignTokens.navigationHeight,
+                      selectedIndex: selectedIndex,
+                      onDestinationSelected: (i) =>
+                          goTab(ref, i, resetStack: i == selectedIndex),
+                      backgroundColor: c.su,
+                      indicatorColor: c.primarySoft,
+                      indicatorShape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(
+                          GuruDesignTokens.navigationIndicatorRadius,
+                        ),
+                      ),
+                      elevation: 0,
+                      shadowColor: Colors.transparent,
+                      surfaceTintColor: Colors.transparent,
+                      labelBehavior:
+                          NavigationDestinationLabelBehavior.alwaysShow,
+                      destinations: [
+                        const NavigationDestination(
+                          icon: Icon(Icons.home_outlined),
+                          selectedIcon: Icon(Icons.home_rounded),
+                          label: 'Home',
+                        ),
+                        const NavigationDestination(
+                          icon: Icon(Icons.calendar_month_outlined),
+                          selectedIcon: Icon(Icons.calendar_month_rounded),
+                          label: 'Jadwal',
+                        ),
+                        const NavigationDestination(
+                          icon: Icon(Icons.fact_check_outlined),
+                          selectedIcon: Icon(Icons.fact_check_rounded),
+                          label: 'Absen',
+                        ),
+                        const NavigationDestination(
+                          icon: Icon(Icons.grid_view_outlined),
+                          selectedIcon: Icon(Icons.grid_view_rounded),
+                          label: 'Kelas',
+                        ),
+                      ],
                     ),
                   ),
-                  iconTheme: WidgetStateProperty.resolveWith(
-                    (states) => IconThemeData(
-                      color: states.contains(WidgetState.selected)
-                          ? c.accent
-                          : c.st,
-                      size: 22,
-                    ),
-                  ),
-                ),
-                child: NavigationBar(
-                  height: GuruDesignTokens.navigationHeight,
-                  selectedIndex: selectedIndex,
-                  onDestinationSelected: (i) =>
-                      goTab(ref, i, resetStack: i == selectedIndex),
-                  backgroundColor: c.su,
-                  indicatorColor: c.primarySoft,
-                  indicatorShape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(
-                      GuruDesignTokens.navigationIndicatorRadius,
-                    ),
-                  ),
-                  elevation: 0,
-                  shadowColor: Colors.transparent,
-                  surfaceTintColor: Colors.transparent,
-                  labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-                  destinations: [
-                    const NavigationDestination(
-                      icon: Icon(Icons.home_outlined),
-                      selectedIcon: Icon(Icons.home_rounded),
-                      label: 'Home',
-                    ),
-                    const NavigationDestination(
-                      icon: Icon(Icons.calendar_month_outlined),
-                      selectedIcon: Icon(Icons.calendar_month_rounded),
-                      label: 'Jadwal',
-                    ),
-                    const NavigationDestination(
-                      icon: Icon(Icons.fact_check_outlined),
-                      selectedIcon: Icon(Icons.fact_check_rounded),
-                      label: 'Absen',
-                    ),
-                    const NavigationDestination(
-                      icon: Icon(Icons.grid_view_outlined),
-                      selectedIcon: Icon(Icons.grid_view_rounded),
-                      label: 'Kelas',
-                    ),
-                  ],
                 ),
               ),
             );

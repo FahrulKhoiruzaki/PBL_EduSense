@@ -4,6 +4,7 @@ import 'package:edu_sense/models/academic_models.dart';
 import 'package:edu_sense/models/app_models.dart';
 import 'package:edu_sense/repositories/auth_repository.dart';
 import 'package:edu_sense/repositories/guru_repository.dart';
+import 'package:edu_sense/widgets/custom_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -103,6 +104,20 @@ void main() {
     await tester.tap(find.byTooltip('Notifikasi'));
     await tester.pumpAndSettle();
     expect(find.text('Notifikasi'), findsOneWidget);
+    await tester.tap(find.byTooltip('Kembali'));
+    await tester.pumpAndSettle();
+
+    final summaryCard = find.ancestor(
+      of: find.text('Ringkasan Kelas').last,
+      matching: find.byType(CustomCard),
+    );
+    tester.widget<CustomCard>(summaryCard).onTap!();
+    await tester.pumpAndSettle();
+    expect(find.text('Ringkasan Kelas'), findsOneWidget);
+    expect(find.text('Kehadiran Hari Ini'), findsOneWidget);
+    expect(find.text('Aktivitas Terbaru'), findsNothing);
+    expect(find.text('Akses Cepat'), findsNothing);
+
     expect(errors, isEmpty);
   });
 }

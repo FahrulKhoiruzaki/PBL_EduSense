@@ -426,6 +426,22 @@ class ClassDataNotifier extends AsyncNotifier<ClassData> {
             note: note,
           ));
 
+  Future<String?> setStatuses(
+    Map<int, AttendanceStatus> statuses, {
+    Map<int, String> notes = const {},
+  }) =>
+      _guard(() async {
+        for (final entry in statuses.entries) {
+          await _repo.setAttendance(
+            classCode: classCode,
+            studentId: entry.key,
+            status: entry.value,
+            note: notes[entry.key] ?? '',
+          );
+        }
+        await _reload();
+      });
+
   Future<FaceScanResult> scanFace(Uint8List image) async {
     final result = await _repo.recognizeFace(classCode: classCode, image: image);
     if (result is FaceMatched) await _reload();
@@ -511,7 +527,11 @@ final attendanceListProvider = Provider.autoDispose<List<IndexedStudent>>((ref) 
   return [
     for (var i = 0; i < students.length; i++)
       if (students[i].name.toLowerCase().contains(query) &&
-          (filter == 'all' || students[i].status.code == filter))
+          (filter == 'all' ||
+              (filter == 'unrecorded'
+                  ? !students[i].isAttendanceRecorded
+                  : students[i].isAttendanceRecorded &&
+                      students[i].status.code == filter)))
         (index: i, student: students[i]),
   ];
 });

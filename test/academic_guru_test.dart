@@ -5,6 +5,7 @@ import 'package:edu_sense/models/app_models.dart';
 import 'package:edu_sense/repositories/auth_repository.dart';
 import 'package:edu_sense/repositories/guru_repository.dart';
 import 'package:edu_sense/widgets/axis_chart.dart';
+import 'package:edu_sense/widgets/custom_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -185,13 +186,16 @@ void main() {
     await t.ensureVisible(find.text('Lanjutkan'));
     await t.tap(find.text('Lanjutkan'));
     await t.pumpAndSettle();
-    expect(find.text('Absensi Kelas'), findsOneWidget);
-    expect(find.text('Kelas 5A'), findsWidgets);
+    expect(find.text('Input Absensi Manual'), findsOneWidget);
+    expect(find.textContaining('Kelas 5A'), findsOneWidget);
 
-    await t.scrollUntilVisible(find.text('Input Absensi Manual'), 200);
-    await t.tap(find.text('Input Absensi Manual'));
+    await t.tap(find.byIcon(Icons.keyboard_arrow_down_rounded).first);
     await t.pumpAndSettle();
     await t.tap(find.text('Sakit').last);
+    await t.pumpAndSettle();
+    await t.tap(find.text('Simpan Absensi (1)'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Simpan').last);
     await t.pumpAndSettle();
 
     expect(guru.attendanceCalls, [(1, AttendanceStatus.sakit, '')]);
@@ -312,7 +316,12 @@ void main() {
       await _boot(t, guru: guru, wali: true);
       await t.tap(find.text('Kelas').last);
       await t.pumpAndSettle();
-      await t.tap(find.text('Statistik Kelas'));
+      await t.tap(
+        find.descendant(
+          of: find.byType(CustomCard),
+          matching: find.text('Statistik Kelas'),
+        ),
+      );
       await t.pumpAndSettle();
 
       expect(find.text('2 siswa · 50%'), findsOneWidget);
@@ -341,7 +350,7 @@ void main() {
     await t.tap(find.text('Statistik Pembelajaran'));
     await t.pumpAndSettle();
     expect(
-      find.text('Belum ada mata pelajaran yang ditugaskan di kelas 5A.'),
+      find.textContaining('Belum ada mata pelajaran yang ditugaskan'),
       findsOneWidget,
     );
     expect(errors, isEmpty);
@@ -378,13 +387,270 @@ void main() {
     await t.tap(find.text('Statistik Pembelajaran'));
     await t.pumpAndSettle();
 
+    expect(find.text('Statistik Pembelajaran'), findsOneWidget);
     expect(find.text('Bahasa Indonesia'), findsOneWidget);
-    expect(find.text('85.5'), findsOneWidget);
+    expect(find.text('Rata-rata Nilai Kelas'), findsOneWidget);
+    expect(find.text('Distribusi Nilai'), findsOneWidget);
+    expect(find.text('Siswa Performa Terbaik'), findsOneWidget);
+    expect(find.textContaining('Mahir'), findsNothing);
+    expect(errors, isEmpty);
+  });
+
+  testWidgets(
+    'guru mapel class summary uses actual class data and quick links',
+    (t) async {
+      final guru = FakeGuruRepository()
+        ..classReport = ClassReport(
+          period: guruPeriods.first,
+          subjects: const [
+            ClassReportSubject(
+              id: 10,
+              code: 'BIN',
+              name: 'Bahasa Indonesia',
+              type: SubjectType.umum,
+              complete: 2,
+              incomplete: 1,
+              notGraded: 0,
+              average: 85.5,
+            ),
+          ],
+          students: const [
+            ClassReportStudent(
+              id: 1,
+              name: 'Ahmad Rizky',
+              cells: [
+                SubjectCell(
+                  subjectId: 10,
+                  status: GradeStatus.lengkap,
+                  filled: 2,
+                  required: 2,
+                  finalScore: 92,
+                ),
+              ],
+            ),
+            ClassReportStudent(
+              id: 2,
+              name: 'Siti Aulia',
+              cells: [
+                SubjectCell(
+                  subjectId: 10,
+                  status: GradeStatus.lengkap,
+                  filled: 2,
+                  required: 2,
+                  finalScore: 79,
+                ),
+              ],
+            ),
+          ],
+          note: null,
+        );
+      await _boot(t, guru: guru);
+      await t.tap(find.text('Kelas').last);
+      await t.pumpAndSettle();
+      await t.tap(find.text('Ringkasan Kelas'));
+      await t.pumpAndSettle();
+
+      expect(find.text('Ringkasan Kelas'), findsOneWidget);
+      expect(find.text('Kehadiran Hari Ini'), findsOneWidget);
+      expect(find.text('Prestasi Akademik'), findsOneWidget);
+      expect(find.text('85.5'), findsOneWidget);
+      await t.scrollUntilVisible(
+        find.text('Tren Nilai Kelas'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Tren Nilai Kelas'), findsOneWidget);
+      expect(find.text('Aktivitas Terbaru'), findsNothing);
+      expect(find.text('Akses Cepat'), findsNothing);
+      expect(find.text('Rekap Absensi'), findsNothing);
+
+      await t.tap(find.text('30 Hari'));
+      await t.pumpAndSettle();
+      expect(
+        find.text('Rata-rata nilai yang tercatat pada 30 hari terakhir.'),
+        findsOneWidget,
+      );
+      expect(errors, isEmpty);
+    },
+  );
+
+  testWidgets('learning statistics uses tabs and scoped subject data', (
+    t,
+  ) async {
+    final guru = FakeGuruRepository()
+      ..classReport = ClassReport(
+        period: guruPeriods.first,
+        subjects: const [
+          ClassReportSubject(
+            id: 10,
+            code: 'BIN',
+            name: 'Bahasa Indonesia',
+            type: SubjectType.umum,
+            complete: 3,
+            incomplete: 0,
+            notGraded: 0,
+            average: 87.5,
+          ),
+        ],
+        students: const [
+          ClassReportStudent(
+            id: 1,
+            name: 'Ahmad Rizky',
+            cells: [
+              SubjectCell(
+                subjectId: 10,
+                status: GradeStatus.lengkap,
+                filled: 2,
+                required: 2,
+                finalScore: 92,
+              ),
+            ],
+          ),
+          ClassReportStudent(
+            id: 2,
+            name: 'Siti Aulia',
+            cells: [
+              SubjectCell(
+                subjectId: 10,
+                status: GradeStatus.lengkap,
+                filled: 2,
+                required: 2,
+                finalScore: 85,
+              ),
+            ],
+          ),
+          ClassReportStudent(
+            id: 3,
+            name: 'Dimas Arya',
+            cells: [
+              SubjectCell(
+                subjectId: 10,
+                status: GradeStatus.lengkap,
+                filled: 2,
+                required: 2,
+                finalScore: 70,
+              ),
+            ],
+          ),
+        ],
+        note: null,
+      );
+    await _boot(t, guru: guru);
+    await t.tap(find.text('Kelas').last);
+    await t.pumpAndSettle();
+    await t.tap(find.text('Statistik Pembelajaran'));
+    await t.pumpAndSettle();
+
+    expect(find.text('Statistik Pembelajaran'), findsOneWidget);
+    expect(find.text('Rata-rata Nilai Kelas'), findsOneWidget);
+    expect(find.text('Distribusi Nilai'), findsOneWidget);
+    await t.scrollUntilVisible(
+      find.text('Siswa Performa Terbaik'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Siswa Performa Terbaik'), findsOneWidget);
+    expect(find.text('Ahmad Rizky'), findsOneWidget);
+
+    await t.tap(find.text('Ketuntasan'));
+    await t.pumpAndSettle();
+    expect(find.text('Kelengkapan Penilaian'), findsOneWidget);
+    expect(find.textContaining('KKM tidak tersedia'), findsOneWidget);
     expect(
-      find.text('2 lengkap · 1 belum lengkap · 0 belum dinilai'),
+      find.text('Semua siswa memiliki nilai akhir lengkap.'),
       findsOneWidget,
     );
-    expect(find.textContaining('Mahir'), findsNothing);
+
+    await t.scrollUntilVisible(
+      find.text('Evaluasi'),
+      -300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await t.tap(find.text('Evaluasi'));
+    await t.pumpAndSettle();
+    expect(find.text('Siswa Meningkat'), findsOneWidget);
+    expect(find.text('Siswa Menurun'), findsOneWidget);
+    await t.scrollUntilVisible(
+      find.text('Perlu Pendampingan'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Perlu Pendampingan'), findsOneWidget);
+    expect(
+      find.text('Data perbandingan nilai siswa antarperiode belum tersedia.'),
+      findsOneWidget,
+    );
+    expect(errors, isEmpty);
+  });
+
+  testWidgets('learning statistics filters assigned subject and period', (
+    t,
+  ) async {
+    final guru = FakeGuruRepository()
+      ..subjects = const [
+        ClassSubject(
+          id: 10,
+          code: 'BIN',
+          name: 'Bahasa Indonesia',
+          type: SubjectType.umum,
+          canInput: true,
+          components: [],
+        ),
+        ClassSubject(
+          id: 20,
+          code: 'MTK',
+          name: 'Matematika',
+          type: SubjectType.umum,
+          canInput: true,
+          components: [],
+        ),
+      ]
+      ..classReport = ClassReport(
+        period: guruPeriods.first,
+        subjects: const [
+          ClassReportSubject(
+            id: 10,
+            code: 'BIN',
+            name: 'Bahasa Indonesia',
+            type: SubjectType.umum,
+            complete: 1,
+            incomplete: 0,
+            notGraded: 0,
+            average: 85,
+          ),
+          ClassReportSubject(
+            id: 20,
+            code: 'MTK',
+            name: 'Matematika',
+            type: SubjectType.umum,
+            complete: 1,
+            incomplete: 0,
+            notGraded: 0,
+            average: 82,
+          ),
+        ],
+        students: const [],
+        note: null,
+      );
+    await _boot(t, guru: guru);
+    await t.tap(find.text('Kelas').last);
+    await t.pumpAndSettle();
+    await t.tap(find.text('Statistik Pembelajaran'));
+    await t.pumpAndSettle();
+
+    final subjectDropdown = find.byType(DropdownButton<int>);
+    await t.tap(subjectDropdown);
+    await t.pumpAndSettle();
+    await t.tap(find.text('Matematika').last);
+    await t.pumpAndSettle();
+    expect(t.widget<DropdownButton<int>>(subjectDropdown).value, 20);
+
+    final periodDropdown = find.byType(DropdownButton<int?>);
+    await t.tap(periodDropdown);
+    await t.pumpAndSettle();
+    await t.tap(find.text('Semester Genap 2025/2026').last);
+    await t.pumpAndSettle();
+    expect(t.widget<DropdownButton<int?>>(periodDropdown).value, 1);
     expect(errors, isEmpty);
   });
 
@@ -493,7 +759,7 @@ void main() {
       await t.pumpAndSettle();
 
       expect(
-        find.text('Belum ada mata pelajaran yang ditugaskan di kelas 5A.'),
+        find.textContaining('Belum ada mata pelajaran yang ditugaskan'),
         findsOneWidget,
       );
       // Guru mapel tanpa pemilih periode — hanya periode aktif melalui provider.

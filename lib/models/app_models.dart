@@ -77,6 +77,7 @@ class Student {
     required this.numerasi,
     this.time = '',
     this.declining = false,
+    this.isAttendanceRecorded = true,
   });
 
   final int id;
@@ -86,16 +87,23 @@ class Student {
   final Classification? classification;
   final AttendanceStatus status;
   final String time;
+  final bool isAttendanceRecorded;
   final int literasi;
   final int numerasi;
   final bool declining;
 
-  Student copyWith({AttendanceStatus? status, String? time}) => Student(
+  Student copyWith({
+    AttendanceStatus? status,
+    String? time,
+    bool? isAttendanceRecorded,
+  }) => Student(
         id: id,
         name: name,
         classification: classification,
         status: status ?? this.status,
         time: time ?? this.time,
+        isAttendanceRecorded:
+            isAttendanceRecorded ?? this.isAttendanceRecorded,
         literasi: literasi,
         numerasi: numerasi,
         declining: declining,
@@ -200,6 +208,7 @@ class AttendanceSummary {
   factory AttendanceSummary.fromStudents(List<Student> students) {
     final counts = {for (final s in AttendanceStatus.values) s: 0};
     for (final s in students) {
+      if (!s.isAttendanceRecorded) continue;
       counts[s.status] = counts[s.status]! + 1;
     }
     final present =
@@ -220,6 +229,8 @@ class AttendanceSummary {
   int get present =>
       countOf(AttendanceStatus.hadir) + countOf(AttendanceStatus.terlambat);
   int get absent => total - present;
+  int get unrecorded =>
+      total - counts.values.fold(0, (sum, count) => sum + count);
 }
 
 @immutable

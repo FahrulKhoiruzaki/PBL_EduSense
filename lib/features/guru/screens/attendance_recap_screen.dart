@@ -1,0 +1,921 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/formatters.dart';
+import '../../../core/network/api_exception.dart';
+import '../../../core/theme.dart';
+import '../../../features/orang_tua/data/parent_models.dart'
+    show HistoryItem, HistoryKind;
+import '../../../models/app_models.dart';
+import '../../../providers/app_providers.dart';
+import '../../../repositories/guru_repository.dart';
+import '../../../widgets/app_overlays.dart';
+import '../../../widgets/avatar.dart';
+import '../../../widgets/axis_chart.dart';
+import '../../../widgets/common_widgets.dart';
+import '../../../widgets/custom_button.dart';
+import '../../../widgets/custom_card.dart';
+import '../../../widgets/status_badge.dart';
+
+enum _RecapPeriod { harian, mingguan, bulanan }
+
+class AttendanceRecapScreen extends ConsumerStatefulWidget {
+  const AttendanceRecapScreen({super.key});
+
+  @override
+  ConsumerState<AttendanceRecapScreen> createState() =>
+      _AttendanceRecapScreenState();
+}
+
+class _AttendanceRecapScreenState extends ConsumerState<AttendanceRecapScreen> {
+  final _searchController = TextEditingController();
+  var _period = _RecapPeriod.harian;
+  var _filter = 'all';
+  var _query = '';
+  late DateTime _date;
+  late DateTime _appliedDate;
+
+  @override
+  void initState() {
+    super.initState();
+    _date = ref.read(todayProvider);
+    _appliedDate = _date;
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pickDate() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _date,
+      firstDate: DateTime(2020),
+      lastDate: ref.read(todayProvider),
+      helpText: 'Pilih tanggal rekap',
+    );
+    if (picked != null && mounted) setState(() => _date = picked);
+  }
+
+  void _applyFilter() {
+    setState(() => _appliedDate = _date);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final classCode = ref.watch(selectedClassProvider);
+    final classes = ref.watch(myClassesProvider);
+    final data = ref.watch(currentClassDataProvider);
+    final summary = AttendanceSummary.fromStudents(data.students);
+    final today = ref.watch(todayProvider);
+    final period = data.period;
+    final isToday = _sameDay(_appliedDate, today);
+    final weeklyPoints = weeklyChartPoints(data.trendPoints.attendance);
+
+    final filteredStudents = [
+      for (final student in data.students)
+        if (student.name.toLowerCase().contains(_query.toLowerCase()) &&
+            (_filter == 'all' ||
+                (_filter == 'unrecorded'
+                    ? !student.isAttendanceRecorded
+                    : student.isAttendanceRecorded &&
+                          student.status.code == _filter)))
+          student,
+    ];
+
+    return Scaffold(
+      body: SafeArea(
+        bottom: false,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
+          children: [
+            _RecapHeader(
+              classCode: classCode,
+              periodLabel: period?.label ?? 'Periode belum ditetapkan',
+              onBack: () => Navigator.of(context).maybePop(),
+            ),
+            const SizedBox(height: 16),
+            _PeriodTabs(
+              selected: _period,
+              onSelected: (value) => setState(() => _period = value),
+            ),
+            const SizedBox(height: 12),
+            _RecapFilters(
+              classes: classes,
+              selectedClass: classCode,
+              date: _date,
+              onClassChanged: (value) {
+                if (value != null) {
+                  ref.read(selectedClassProvider.notifier).select(value);
+                }
+              },
+              onDateTap: _pickDate,
+              onApply: _applyFilter,
+            ),
+            const SizedBox(height: 16),
+            if (_period == _RecapPeriod.harian && isToday)
+              _DailyRecap(
+                summary: summary,
+                isToday: isToday,
+                date: _appliedDate,
+              )
+            else if (_period == _RecapPeriod.harian)
+              const _UnavailableRecap(
+                title: 'Rekap tanggal ini belum tersedia',
+                message:
+                    'Backend saat ini hanya menyediakan status absensi hari ini. '
+                    'Pilih tanggal hari ini untuk melihat ringkasan aktual.',
+              )
+            else if (_period == _RecapPeriod.mingguan)
+              _WeeklyRecap(points: weeklyPoints)
+            else
+              const _UnavailableRecap(
+                title: 'Rekap bulanan belum tersedia',
+                message:
+                    'Backend saat ini belum menyediakan rekap absensi bulanan. '
+                    'Gunakan filter harian atau mingguan untuk melihat data aktual.',
+              ),
+            if (_period == _RecapPeriod.harian && isToday) ...[
+              const SizedBox(height: 16),
+              _AttendanceStatistics(summary: summary),
+            ],
+            const SizedBox(height: 16),
+            if (_period == _RecapPeriod.mingguan)
+              _AttendanceTrend(points: weeklyPoints)
+            else if (_period == _RecapPeriod.bulanan)
+              const _UnavailableRecap(
+                title: 'Tren bulanan belum tersedia',
+                message:
+                    'Data tren 30 hari belum disediakan oleh backend saat ini.',
+              )
+            else
+              const _UnavailableRecap(
+                title: 'Tren harian belum tersedia',
+                message:
+                    'Backend saat ini menyediakan tren absensi mingguan, bukan '
+                    'seri harian 7 hari.',
+              ),
+            const SizedBox(height: 16),
+            _AttendanceDetailSection(
+              students: filteredStudents,
+              total: data.students.length,
+              searchController: _searchController,
+              filter: _filter,
+              isToday: isToday,
+              onSearchChanged: (value) => setState(() => _query = value),
+              onClearSearch: () {
+                _searchController.clear();
+                setState(() => _query = '');
+              },
+              onFilterChanged: (value) => setState(() => _filter = value),
+              onStudentTap: (student) =>
+                  _showStudentHistory(context, classCode, student),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showStudentHistory(
+    BuildContext context,
+    String classCode,
+    Student student,
+  ) async {
+    final repository = ref.read(guruRepositoryProvider);
+    List<HistoryItem> history;
+    try {
+      history = await repository.fetchStudentHistory(classCode, student.id);
+    } on ApiException catch (error) {
+      AppToast.show(error.message);
+      return;
+    }
+    if (!context.mounted) return;
+    await showAppSheet<void>(
+      context,
+      builder: (_) => _StudentHistorySheet(student: student, history: history),
+    );
+  }
+}
+
+class _StudentHistorySheet extends StatelessWidget {
+  const _StudentHistorySheet({required this.student, required this.history});
+
+  final Student student;
+  final List<HistoryItem> history;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Row(
+        children: [
+          Avatar(name: student.name, size: 48, fontSize: 14),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(student.name, style: context.styleH2),
+                Text('Riwayat kehadiran', style: context.styleCaption),
+              ],
+            ),
+          ),
+          IconButton(
+            tooltip: 'Tutup',
+            onPressed: () => Navigator.of(context).pop(),
+            icon: const Icon(Icons.close_rounded),
+          ),
+        ],
+      ),
+      const SizedBox(height: 14),
+      if ([
+        for (final item in history)
+          if (item.kind == HistoryKind.kehadiran) item,
+      ].isEmpty)
+        const EmptyState('Belum ada riwayat kehadiran selain Hadir.')
+      else
+        Column(
+          children: [
+            for (final item in history)
+              if (item.kind == HistoryKind.kehadiran) _HistoryRow(item: item),
+          ],
+        ),
+    ],
+  );
+}
+
+bool _sameDay(DateTime a, DateTime b) =>
+    a.year == b.year && a.month == b.month && a.day == b.day;
+
+class _RecapHeader extends StatelessWidget {
+  const _RecapHeader({
+    required this.classCode,
+    required this.periodLabel,
+    required this.onBack,
+  });
+
+  final String classCode;
+  final String periodLabel;
+  final VoidCallback onBack;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        IconButton(
+          tooltip: 'Kembali',
+          onPressed: onBack,
+          icon: const Icon(Icons.arrow_back_rounded),
+          style: IconButton.styleFrom(
+            backgroundColor: colors.primarySoft,
+            foregroundColor: colors.ink,
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Rekap Absensi', style: context.styleH1Small),
+              const SizedBox(height: 3),
+              Text(
+                'Kelas $classCode · $periodLabel',
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: context.styleCaption.copyWith(color: colors.lavender),
+              ),
+            ],
+          ),
+        ),
+        Icon(Icons.bar_chart_rounded, color: colors.accent, size: 28),
+      ],
+    );
+  }
+}
+
+class _PeriodTabs extends StatelessWidget {
+  const _PeriodTabs({required this.selected, required this.onSelected});
+
+  final _RecapPeriod selected;
+  final ValueChanged<_RecapPeriod> onSelected;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      for (final period in _RecapPeriod.values)
+        Expanded(
+          child: Padding(
+            padding: EdgeInsets.only(
+              right: period == _RecapPeriod.bulanan ? 0 : 8,
+            ),
+            child: CustomButton(
+              label: switch (period) {
+                _RecapPeriod.harian => 'Harian',
+                _RecapPeriod.mingguan => 'Mingguan',
+                _RecapPeriod.bulanan => 'Bulanan',
+              },
+              icon: switch (period) {
+                _RecapPeriod.harian => Icons.today_rounded,
+                _RecapPeriod.mingguan => Icons.date_range_rounded,
+                _RecapPeriod.bulanan => Icons.calendar_month_rounded,
+              },
+              compact: true,
+              expanded: true,
+              variant: selected == period
+                  ? ButtonVariant.primary
+                  : ButtonVariant.outline,
+              onPressed: () => onSelected(period),
+            ),
+          ),
+        ),
+    ],
+  );
+}
+
+class _RecapFilters extends StatelessWidget {
+  const _RecapFilters({
+    required this.classes,
+    required this.selectedClass,
+    required this.date,
+    required this.onClassChanged,
+    required this.onDateTap,
+    required this.onApply,
+  });
+
+  final List<String> classes;
+  final String selectedClass;
+  final DateTime date;
+  final ValueChanged<String?> onClassChanged;
+  final VoidCallback onDateTap;
+  final VoidCallback onApply;
+
+  @override
+  Widget build(BuildContext context) => CustomCard(
+    dark: true,
+    margin: EdgeInsets.zero,
+    child: Column(
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: _FilterField(
+                label: 'Kelas',
+                icon: Icons.school_rounded,
+                child: DropdownButtonHideUnderline(
+                  child: DropdownButton<String>(
+                    value: classes.contains(selectedClass)
+                        ? selectedClass
+                        : null,
+                    isExpanded: true,
+                    icon: const Icon(Icons.keyboard_arrow_down_rounded),
+                    items: [
+                      for (final code in classes)
+                        DropdownMenuItem(value: code, child: Text(code)),
+                    ],
+                    onChanged: classes.length > 1 ? onClassChanged : null,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: _FilterField(
+                label: 'Tanggal',
+                icon: Icons.calendar_month_rounded,
+                child: InkWell(
+                  onTap: onDateTap,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    child: Text(
+                      formatDate(date),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: context.styleBold,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        CustomButton(
+          label: 'Terapkan Filter',
+          icon: Icons.refresh_rounded,
+          expanded: true,
+          onPressed: onApply,
+        ),
+      ],
+    ),
+  );
+}
+
+class _FilterField extends StatelessWidget {
+  const _FilterField({
+    required this.label,
+    required this.icon,
+    required this.child,
+  });
+
+  final String label;
+  final IconData icon;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
+    decoration: BoxDecoration(
+      color: context.colors.su,
+      borderRadius: BorderRadius.circular(14),
+      border: Border.all(color: context.colors.si),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Icon(icon, size: 15, color: context.colors.accent),
+            const SizedBox(width: 5),
+            Text(label, style: context.styleCaption),
+          ],
+        ),
+        child,
+      ],
+    ),
+  );
+}
+
+class _DailyRecap extends StatelessWidget {
+  const _DailyRecap({
+    required this.summary,
+    required this.isToday,
+    required this.date,
+  });
+
+  final AttendanceSummary summary;
+  final bool isToday;
+  final DateTime date;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final percent = summary.percent;
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [colors.primary, colors.primarySoft],
+        ),
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: colors.accent.withAlpha(120)),
+      ),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 90,
+            height: 90,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                CircularProgressIndicator(
+                  value: percent / 100,
+                  strokeWidth: 10,
+                  backgroundColor: colors.si,
+                  color: colors.success,
+                ),
+                Text(
+                  '$percent%',
+                  style: context.styleH2.copyWith(color: colors.onPrimary),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  isToday ? 'Kehadiran Hari Ini' : 'Rekap ${formatDate(date)}',
+                  style: context.styleBold.copyWith(color: colors.onPrimary),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  '${summary.present} / ${summary.total} siswa',
+                  style: context.styleH1Small.copyWith(color: colors.onPrimary),
+                ),
+                const SizedBox(height: 5),
+                Text(
+                  isToday
+                      ? '${summary.unrecorded} siswa belum diabsen'
+                      : 'Data historis untuk tanggal ini belum tersedia.',
+                  style: context.styleCaption.copyWith(
+                    color: colors.onPrimary.withAlpha(220),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _WeeklyRecap extends StatelessWidget {
+  const _WeeklyRecap({required this.points});
+
+  final List<ChartPoint> points;
+
+  @override
+  Widget build(BuildContext context) => points.isEmpty
+      ? const _UnavailableRecap(
+          title: 'Rekap mingguan belum tersedia',
+          message:
+              'Belum ada catatan absensi mingguan pada periode yang dipilih.',
+        )
+      : CustomCard(
+          dark: true,
+          margin: EdgeInsets.zero,
+          child: Row(
+            children: [
+              Icon(
+                Icons.trending_up_rounded,
+                color: context.colors.success,
+                size: 34,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Kehadiran Mingguan', style: context.styleBold),
+                    Text(
+                      'Terbaru ${points.last.value.round()}% dari '
+                      '${points.last.count} catatan',
+                      style: context.styleCaption,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        );
+}
+
+class _AttendanceStatistics extends StatelessWidget {
+  const _AttendanceStatistics({required this.summary});
+
+  final AttendanceSummary summary;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Row(
+        children: [
+          Icon(
+            Icons.donut_large_rounded,
+            color: context.colors.accent,
+            size: 22,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              'Statistik Kehadiran',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: context.styleH2,
+            ),
+          ),
+        ],
+      ),
+      const SizedBox(height: 10),
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          for (final status in AttendanceStatus.values)
+            SizedBox(
+              width: (MediaQuery.sizeOf(context).width - 40) / 2,
+              child: _StatusStatistic(
+                status: status,
+                count: summary.countOf(status),
+                percentage: summary.total == 0
+                    ? 0
+                    : (summary.countOf(status) / summary.total * 100).round(),
+              ),
+            ),
+        ],
+      ),
+    ],
+  );
+}
+
+class _StatusStatistic extends StatelessWidget {
+  const _StatusStatistic({
+    required this.status,
+    required this.count,
+    required this.percentage,
+  });
+
+  final AttendanceStatus status;
+  final int count;
+  final int percentage;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = _statusColor(context.colors, status);
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: context.colors.su,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: color.withAlpha(90)),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(
+              color: color.withAlpha(45),
+              shape: BoxShape.circle,
+            ),
+            child: Icon(status.icon, color: color, size: 20),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(status.label, style: context.styleCaption),
+                Text('$count · $percentage%', style: context.styleBold),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _AttendanceTrend extends StatelessWidget {
+  const _AttendanceTrend({required this.points});
+
+  final List<ChartPoint> points;
+
+  @override
+  Widget build(BuildContext context) => ChartPanel(
+    title: 'Tren Kehadiran',
+    description:
+        'Persentase Hadir dan Terlambat dari catatan absensi per minggu. '
+        'Sumbu Y = persentase (%).',
+    points: points,
+    xTitle: 'Minggu',
+    yTitle: 'Kehadiran (%)',
+    unit: '%',
+    countLabel: 'catatan absensi',
+    tone: ChartTone.attendance,
+    emptyMessage: 'Belum ada data tren kehadiran pada periode ini.',
+  );
+}
+
+class _AttendanceDetailSection extends StatelessWidget {
+  const _AttendanceDetailSection({
+    required this.students,
+    required this.total,
+    required this.searchController,
+    required this.filter,
+    required this.isToday,
+    required this.onSearchChanged,
+    required this.onClearSearch,
+    required this.onFilterChanged,
+    required this.onStudentTap,
+  });
+
+  final List<Student> students;
+  final int total;
+  final TextEditingController searchController;
+  final String filter;
+  final bool isToday;
+  final ValueChanged<String> onSearchChanged;
+  final VoidCallback onClearSearch;
+  final ValueChanged<String> onFilterChanged;
+  final ValueChanged<Student> onStudentTap;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Row(
+        children: [
+          Icon(
+            Icons.manage_search_rounded,
+            color: context.colors.accent,
+            size: 22,
+          ),
+          const SizedBox(width: 8),
+          Expanded(child: Text('Detail Kehadiran', style: context.styleH2)),
+          Text('$total siswa', style: context.styleCaption),
+        ],
+      ),
+      const SizedBox(height: 10),
+      TextField(
+        controller: searchController,
+        onChanged: onSearchChanged,
+        decoration: InputDecoration(
+          hintText: 'Cari nama siswa...',
+          prefixIcon: const Icon(Icons.search_rounded),
+          suffixIcon: searchController.text.isEmpty
+              ? null
+              : IconButton(
+                  tooltip: 'Hapus pencarian',
+                  onPressed: onClearSearch,
+                  icon: const Icon(Icons.close_rounded),
+                ),
+          filled: true,
+          fillColor: context.colors.su,
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(14),
+            borderSide: BorderSide(color: context.colors.si),
+          ),
+        ),
+      ),
+      const SizedBox(height: 10),
+      SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: [
+            for (final item in [
+              ('all', 'Semua'),
+              ('unrecorded', 'Belum Diabsen'),
+              for (final status in AttendanceStatus.values)
+                (status.code, status.label),
+            ])
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: ChoiceChip(
+                  label: Text(item.$2),
+                  selected: filter == item.$1,
+                  onSelected: (_) => onFilterChanged(item.$1),
+                ),
+              ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 10),
+      if (!isToday)
+        const _UnavailableRecap(
+          title: 'Detail tanggal belum tersedia',
+          message:
+              'Daftar siswa di bawah tetap menampilkan status hari ini. '
+              'Data historis per tanggal belum disediakan backend.',
+        )
+      else if (students.isEmpty)
+        const EmptyState('Siswa tidak ditemukan.')
+      else
+        CustomCard(
+          margin: EdgeInsets.zero,
+          child: Column(
+            children: [
+              for (var i = 0; i < students.length; i++) ...[
+                if (i > 0) const Divider(height: 1),
+                _StudentAttendanceRow(
+                  student: students[i],
+                  onTap: () => onStudentTap(students[i]),
+                ),
+              ],
+            ],
+          ),
+        ),
+    ],
+  );
+}
+
+class _StudentAttendanceRow extends StatelessWidget {
+  const _StudentAttendanceRow({required this.student, required this.onTap});
+
+  final Student student;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+    onTap: onTap,
+    child: Padding(
+      padding: const EdgeInsets.symmetric(vertical: 11),
+      child: Row(
+        children: [
+          Avatar(name: student.name, size: 42, fontSize: 13),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  student.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: context.styleBold,
+                ),
+                Text(
+                  student.isAttendanceRecorded
+                      ? (student.time.isEmpty
+                            ? 'Status tercatat'
+                            : 'Dicatat pukul ${student.time}')
+                      : 'Belum diabsen',
+                  style: context.styleCaption,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          student.isAttendanceRecorded
+              ? StatusBadge.attendance(student.status)
+              : const StatusBadge(label: 'Belum Diabsen'),
+          const SizedBox(width: 4),
+          Icon(Icons.chevron_right_rounded, color: context.colors.st, size: 19),
+        ],
+      ),
+    ),
+  );
+}
+
+class _HistoryRow extends StatelessWidget {
+  const _HistoryRow({required this.item});
+
+  final HistoryItem item;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    key: ValueKey('attendance-history-${item.date.toIso8601String()}'),
+    padding: const EdgeInsets.symmetric(vertical: 9),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(Icons.schedule_rounded, color: context.colors.accent, size: 20),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '${formatDate(item.date)} · ${item.title}',
+                style: context.styleBold,
+              ),
+              if (item.description.isNotEmpty)
+                Text(item.description, style: context.styleCaption),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class _UnavailableRecap extends StatelessWidget {
+  const _UnavailableRecap({required this.title, required this.message});
+
+  final String title;
+  final String message;
+
+  @override
+  Widget build(BuildContext context) => CustomCard(
+    dark: true,
+    margin: EdgeInsets.zero,
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(Icons.info_outline_rounded, color: context.colors.amber, size: 22),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title, style: context.styleBold),
+              const SizedBox(height: 4),
+              Text(message, style: context.styleCaption),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+Color _statusColor(AppColors colors, AttendanceStatus status) =>
+    switch (status) {
+      AttendanceStatus.hadir => colors.success,
+      AttendanceStatus.terlambat => colors.amber,
+      AttendanceStatus.izin => colors.info,
+      AttendanceStatus.sakit => colors.danger.withAlpha(220),
+      AttendanceStatus.alpa => colors.danger,
+    };

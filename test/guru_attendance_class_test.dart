@@ -18,105 +18,181 @@ import 'support/test_env.dart';
 void main() {
   final errors = captureErrors();
 
-  testWidgets('summary reflects all five actual attendance statuses', (
+  testWidgets(
+    'quick attendance shows real summary and filters unrecorded students',
+    (tester) async {
+      await _prepare(tester);
+      final repository = _AttendanceRepository();
+      repository.classes['5A'] = _classData;
+      await _openClassAttendance(tester, repository);
+
+      expect(find.text('Input Absensi Manual'), findsOneWidget);
+      expect(find.textContaining('Kelas 5A'), findsOneWidget);
+      expect(find.text('6 siswa'), findsOneWidget);
+      expect(find.text('Belum diabsen'), findsWidgets);
+      expect(find.text('Belum Diabsen'), findsOneWidget);
+
+      await tester.tap(find.text('Belum Diabsen'));
+      await tester.pumpAndSettle();
+      expect(find.text('Siswa Belum Absen'), findsOneWidget);
+      expect(find.text('Siswa Hadir'), findsNothing);
+
+      await tester.enterText(find.byType(TextField).first, 'tidak ada');
+      await tester.pumpAndSettle();
+      expect(find.text('Siswa tidak ditemukan.'), findsOneWidget);
+      expect(errors, isEmpty);
+    },
+  );
+
+  testWidgets(
+    'individual status changes immediately and saves through existing API',
+    (tester) async {
+      await _prepare(tester);
+      final repository = _AttendanceRepository();
+      repository.classes['5A'] = _classData;
+      await _openClassAttendance(tester, repository);
+
+      await tester.tap(find.text('Belum Diabsen'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Pilih'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Sakit').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Semua'));
+      await tester.pumpAndSettle();
+      final noteButton = find.descendant(
+        of: find.byKey(const ValueKey('attendance-6')),
+        matching: find.text('Tambah catatan'),
+      );
+      await tester.scrollUntilVisible(
+        noteButton,
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(noteButton);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextFormField), 'Butuh perhatian');
+      await tester.pump();
+
+      expect(find.text('Sakit'), findsWidgets);
+      expect(find.text('Simpan Absensi (1)'), findsOneWidget);
+
+      await tester.tap(find.text('Simpan Absensi (1)'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Simpan perubahan absensi?'), findsOneWidget);
+      expect(find.textContaining('1 Sakit'), findsOneWidget);
+
+      await tester.tap(find.text('Simpan').last);
+      await tester.pumpAndSettle();
+      expect(repository.attendanceCalls, [
+        (6, AttendanceStatus.sakit, 'Butuh perhatian'),
+      ]);
+      expect(find.text('Absensi berhasil disimpan.'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 3));
+      expect(errors, isEmpty);
+    },
+  );
+
+  testWidgets(
+    'mark all confirms and only changes students without attendance',
+    (tester) async {
+      await _prepare(tester);
+      final repository = _AttendanceRepository();
+      repository.classes['5A'] = _classData;
+      await _openClassAttendance(tester, repository);
+
+      await tester.tap(find.text('Tandai Semua Hadir'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('1 siswa yang belum diabsen'), findsOneWidget);
+
+      await tester.tap(find.text('Tandai Hadir'));
+      await tester.pumpAndSettle();
+      expect(find.text('Simpan Absensi (1)'), findsOneWidget);
+
+      await tester.tap(find.text('Simpan Absensi (1)'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Simpan').last);
+      await tester.pumpAndSettle();
+
+      expect(repository.attendanceCalls, [(6, AttendanceStatus.hadir, '')]);
+      await tester.pump(const Duration(seconds: 3));
+      expect(errors, isEmpty);
+    },
+  );
+
+  testWidgets('save prevents duplicate submissions while request is pending', (
     tester,
   ) async {
     await _prepare(tester);
-    final repository = _AttendanceRepository();
-    repository.classes['5A'] = _classDataWithAllStatuses;
+    final gate = Completer<void>();
+    final repository = _AttendanceRepository(saveGate: gate);
+    repository.classes['5A'] = _classData;
     await _openClassAttendance(tester, repository);
 
-    expect(find.text('Absensi Kelas'), findsOneWidget);
-    expect(find.text('Kelas 5A'), findsWidgets);
-    expect(find.text('5 siswa'), findsOneWidget);
-    expect(find.text('8 Des 2026'), findsOneWidget);
-    expect(find.text('Ringkasan Kehadiran'), findsOneWidget);
-    expect(find.text('40% kehadiran tercatat'), findsOneWidget);
-    expect(find.text('(20%)'), findsNWidgets(5));
-    expect(find.text('Hadir'), findsWidgets);
-    expect(find.text('Terlambat'), findsWidgets);
-    expect(find.text('Izin'), findsWidgets);
-    expect(find.text('Sakit'), findsWidgets);
-    expect(find.text('Alpa'), findsWidgets);
-    await tester.scrollUntilVisible(find.text('Face Recognition'), 200);
-    await tester.tap(find.text('Face Recognition'));
+    await tester.tap(find.text('Belum Diabsen'));
     await tester.pumpAndSettle();
-    expect(find.text('Izin kamera diperlukan'), findsOneWidget);
-    await tester.tap(find.text('Kembali'));
+    await tester.tap(find.text('Pilih'));
     await tester.pumpAndSettle();
+    await tester.tap(find.text('Hadir').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Simpan Absensi (1)'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Simpan').last);
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.text('Menyimpan...'), findsOneWidget);
+    expect(repository.attemptedCalls, [(6, AttendanceStatus.hadir, '')]);
+
+    await tester.tap(find.text('Menyimpan...'));
+    await tester.pump();
+    expect(repository.attemptedCalls.length, 1);
+
+    gate.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('Absensi berhasil disimpan.'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 3));
     expect(errors, isEmpty);
   });
 
-  testWidgets(
-    'finishing attendance shows confirmation and loading until success',
-    (tester) async {
-      await _prepare(tester);
-      final gate = Completer<void>();
-      final repository = _AttendanceRepository(finishGate: gate);
-      await _openClassAttendance(tester, repository);
+  testWidgets('save shows backend error and keeps draft changes', (
+    tester,
+  ) async {
+    await _prepare(tester);
+    final repository = _AttendanceRepository(
+      saveError: const ApiException(
+        type: ApiErrorType.validation,
+        message: 'Absensi gagal disimpan.',
+      ),
+    );
+    repository.classes['5A'] = _classData;
+    await _openClassAttendance(tester, repository);
 
-      expect(find.text('Face Recognition'), findsOneWidget);
-      await _scrollToFinishButton(tester);
-      await tester.tap(find.text('Selesaikan Absensi'));
-      await tester.pumpAndSettle();
-      expect(find.text('Selesaikan absensi Kelas 5A?'), findsOneWidget);
+    await tester.tap(find.text('Belum Diabsen'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Pilih'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Izin').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Simpan Absensi (1)'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Simpan').last);
+    await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Selesaikan').last);
-      await tester.pump();
-      expect(find.text('Menyimpan...'), findsOneWidget);
-      expect(find.byType(CircularProgressIndicator), findsOneWidget);
-      expect(repository.finishedClasses, ['5A']);
-
-      gate.complete();
-      await tester.pumpAndSettle();
-      expect(find.text('Absensi Kelas 5A selesai.'), findsOneWidget);
-      expect(errors, isEmpty);
-      await tester.pump(const Duration(seconds: 3));
-    },
-  );
-
-  testWidgets(
-    'finish failure shows backend error and does not report success',
-    (tester) async {
-      await _prepare(tester);
-      final repository = _AttendanceRepository(
-        finishError: const ApiException(
-          type: ApiErrorType.validation,
-          message: 'Masih ada siswa yang belum tercatat.',
-        ),
-      );
-      await _openClassAttendance(tester, repository);
-
-      expect(find.text('Face Recognition'), findsOneWidget);
-      await _scrollToFinishButton(tester);
-      await tester.tap(find.text('Selesaikan Absensi'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Selesaikan').last);
-      await tester.pumpAndSettle();
-
-      expect(find.text('Masih ada siswa yang belum tercatat.'), findsOneWidget);
-      expect(find.text('Absensi Kelas 5A selesai.'), findsNothing);
-      expect(repository.finishedClasses, ['5A']);
-      expect(errors, isEmpty);
-      await tester.pump(const Duration(seconds: 3));
-    },
-  );
+    expect(find.text('Absensi gagal disimpan.'), findsOneWidget);
+    expect(find.text('Simpan Absensi (1)'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 3));
+    expect(errors, isEmpty);
+  });
 }
 
 Future<void> _prepare(WidgetTester tester) async {
   await prepareFonts();
   tester.view
-    ..physicalSize = const Size(320, 1000)
-    ..devicePixelRatio = 1;
+    ..physicalSize = const Size(390, 844)
+    ..devicePixelRatio = 1
+    ..viewPadding = const FakeViewPadding(bottom: 52);
   addTearDown(tester.view.reset);
-}
-
-Future<void> _scrollToFinishButton(WidgetTester tester) async {
-  await tester.scrollUntilVisible(
-    find.text('Selesaikan Absensi'),
-    250,
-    scrollable: find.byType(Scrollable).first,
-  );
 }
 
 Future<void> _openClassAttendance(
@@ -149,13 +225,17 @@ Future<void> _openClassAttendance(
   await tester.pumpAndSettle();
   await tester.tap(find.text('Kelas 5A'));
   await tester.pumpAndSettle();
-  await tester.ensureVisible(find.text('Lanjutkan'));
+  await tester.scrollUntilVisible(
+    find.text('Lanjutkan'),
+    300,
+    scrollable: find.byType(Scrollable).first,
+  );
   await tester.tap(find.text('Lanjutkan'));
   await tester.pumpAndSettle();
   expect(find.byType(AttendanceClassScreen), findsOneWidget);
 }
 
-const _classDataWithAllStatuses = ClassData(
+const _classData = ClassData(
   students: [
     Student(
       id: 1,
@@ -197,6 +277,15 @@ const _classDataWithAllStatuses = ClassData(
       literasi: 0,
       numerasi: 0,
     ),
+    Student(
+      id: 6,
+      name: 'Siswa Belum Absen',
+      classification: null,
+      status: AttendanceStatus.alpa,
+      literasi: 0,
+      numerasi: 0,
+      isAttendanceRecorded: false,
+    ),
   ],
   grades: [],
   averageLiterasi: 0,
@@ -207,17 +296,28 @@ const _classDataWithAllStatuses = ClassData(
 );
 
 class _AttendanceRepository extends FakeGuruRepository {
-  _AttendanceRepository({this.finishGate, this.finishError});
+  _AttendanceRepository({this.saveGate, this.saveError});
 
-  final Completer<void>? finishGate;
-  final Object? finishError;
-  final finishedClasses = <String>[];
+  final Completer<void>? saveGate;
+  final Object? saveError;
+  final attemptedCalls = <(int, AttendanceStatus, String)>[];
 
   @override
-  Future<void> finishAttendance(String classCode) async {
-    finishedClasses.add(classCode);
-    if (finishGate != null) await finishGate!.future;
-    if (finishError != null) throw finishError!;
+  Future<void> setAttendance({
+    required String classCode,
+    required int studentId,
+    required AttendanceStatus status,
+    String note = '',
+  }) async {
+    attemptedCalls.add((studentId, status, note));
+    if (saveGate != null) await saveGate!.future;
+    if (saveError != null) throw saveError!;
+    await super.setAttendance(
+      classCode: classCode,
+      studentId: studentId,
+      status: status,
+      note: note,
+    );
   }
 }
 

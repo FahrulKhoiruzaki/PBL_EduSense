@@ -13,6 +13,8 @@ import '../../../widgets/classification_chart.dart';
 import '../../../widgets/common_widgets.dart';
 import '../../../widgets/custom_card.dart';
 import 'attendance_screen.dart';
+import 'class_summary_screen.dart';
+import 'class_statistics_screen.dart';
 import 'class_report_screen.dart';
 import 'grades_screen.dart';
 import 'history_screen.dart';
@@ -68,15 +70,15 @@ class ClassScreen extends ConsumerWidget {
             ),
             (
               'Statistik Pembelajaran',
-              'Capaian nilai dan kelengkapan penilaian',
+              'Akademik, ketuntasan, dan evaluasi pembelajaran',
               Icons.insights_rounded,
-              const StatsScreen(),
+              const ClassStatisticsScreen(),
             ),
             (
               'Ringkasan Kelas',
               'Kondisi kelas terkini',
               Icons.dashboard_rounded,
-              const NowBriefScreen(),
+              const ClassSummaryScreen(),
             ),
             (
               'Daftar Siswa',

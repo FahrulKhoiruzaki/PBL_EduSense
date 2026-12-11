@@ -73,8 +73,8 @@ void main() {
     await tester.tap(find.text('Lanjutkan'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Absensi Kelas'), findsOneWidget);
-    expect(find.text('Kelas 5B'), findsWidgets);
+    expect(find.text('Input Absensi Manual'), findsOneWidget);
+    expect(find.textContaining('Kelas 5B'), findsOneWidget);
     expect(errors, isEmpty);
   });
 

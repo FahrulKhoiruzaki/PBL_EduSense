@@ -21,6 +21,8 @@ import 'notifications_screen.dart';
 import 'profile_screen.dart';
 import 'students_screen.dart';
 import 'class_screen.dart';
+import 'class_summary_screen.dart';
+import 'class_statistics_screen.dart';
 import 'lesson_schedule_screen.dart';
 
 class HomeScreen extends ConsumerWidget {
@@ -138,7 +140,10 @@ class _HomeContent extends ConsumerWidget {
       (
         isWali ? 'Statistik' : 'Statistik Pembelajaran',
         Icons.insights_rounded,
-        () => pushPage(context, const StatsScreen()),
+        () => pushPage(
+          context,
+          isWali ? const StatsScreen() : const ClassStatisticsScreen(),
+        ),
       ),
       if (isWali)
         (
@@ -378,7 +383,8 @@ class _GuruMapelDashboard extends ConsumerWidget {
                 ),
                 report.when(
                   loading: () => _LearningSummaryLoading(
-                    onStatistics: () => pushPage(context, const StatsScreen()),
+                    onStatistics: () =>
+                        pushPage(context, const ClassStatisticsScreen()),
                   ),
                   error: (error, _) => Column(
                     children: [
@@ -388,14 +394,16 @@ class _GuruMapelDashboard extends ConsumerWidget {
                             ref.invalidate(classReportProvider(classCode)),
                       ),
                       _StatisticsButton(
-                        onTap: () => pushPage(context, const StatsScreen()),
+                        onTap: () =>
+                            pushPage(context, const ClassStatisticsScreen()),
                       ),
                     ],
                   ),
                   data: (classReport) => _LearningSummary(
                     report: classReport,
                     classCode: classCode,
-                    onStatistics: () => pushPage(context, const StatsScreen()),
+                    onStatistics: () =>
+                        pushPage(context, const ClassStatisticsScreen()),
                   ),
                 ),
                 _SectionHeading(icon: Icons.bolt_rounded, title: 'Aksi Cepat'),
@@ -410,12 +418,14 @@ class _GuruMapelDashboard extends ConsumerWidget {
                     _QuickAction(
                       label: 'Statistik Pembelajaran',
                       icon: Icons.insights_rounded,
-                      onTap: () => pushPage(context, const StatsScreen()),
+                      onTap: () =>
+                          pushPage(context, const ClassStatisticsScreen()),
                     ),
                     _QuickAction(
                       label: 'Ringkasan Kelas',
                       icon: Icons.dashboard_rounded,
-                      onTap: () => pushPage(context, const NowBriefScreen()),
+                      onTap: () =>
+                          pushPage(context, const ClassSummaryScreen()),
                     ),
                     _QuickAction(
                       label: 'Daftar Siswa',

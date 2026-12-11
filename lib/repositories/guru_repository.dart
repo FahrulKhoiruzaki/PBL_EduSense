@@ -636,6 +636,7 @@ class ApiGuruRepository implements GuruRepository {
     name: json['nama'] as String,
     classification: classificationFromLabel(json['klasifikasi']),
     status: _status(json['status'] as String?),
+    isAttendanceRecorded: json['status'] != null,
     time: _time(json['waktu']),
     literasi: (json['literasi'] as num?)?.round() ?? 0,
     numerasi: (json['numerasi'] as num?)?.round() ?? 0,

@@ -1284,6 +1284,7 @@ class FakeGuruRepository implements GuruRepository {
               ? s.copyWith(
                   status: status,
                   time: status.isPresent ? '07:50' : '',
+                  isAttendanceRecorded: true,
                 )
               : s,
       ],
