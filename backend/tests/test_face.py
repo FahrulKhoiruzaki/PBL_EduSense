@@ -373,6 +373,20 @@ def test_device_embedding_of_a_stranger_is_not_recognized(client, db, auth, scho
     assert attendance_rows(db) == []
 
 
+def test_scan_hints_reenrollment_when_faces_are_stored_with_another_model_version(
+    client, db, auth, school
+):
+    # Wajah didaftarkan lewat jalur foto (mock-v0), lalu dipindai lewat embedding HP
+    # (facenet): tidak akan pernah cocok, tetapi pesan harus menjelaskan alasannya.
+    enroll(client, auth, school, school["ahmad"], image(1))
+
+    body = scan_device(client, auth, device_vector(2)).json()
+
+    assert body["hasil"] == "tidak_dikenali"
+    assert "versi model lama" in body["pesan"]
+    assert attendance_rows(db) == []
+
+
 def test_device_embedding_with_the_wrong_model_version_is_rejected(client, db, auth, school):
     for version in ("mock-v0", "facenet-vggface2-512-v2", ""):
         response = enroll_device(client, auth, school["ahmad"], device_vector(1), version=version)

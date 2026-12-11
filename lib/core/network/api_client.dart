@@ -221,7 +221,14 @@ class SessionExpiredNotifier extends Notifier<int> {
 final sessionExpiredProvider =
     NotifierProvider<SessionExpiredNotifier, int>(SessionExpiredNotifier.new);
 
+/// Bawaannya hanya di memori (aman untuk widget test); `main` menggantinya
+/// dengan [PrefsTokenStorage] agar fitur "Ingat saya" bertahan antar restart.
 final tokenStorageProvider = Provider<TokenStorage>((ref) => MemoryTokenStorage());
+
+/// Email terakhir untuk prefill kolom login. Bawaan di memori; `main`
+/// menggantinya dengan [PrefsLastEmailStorage]. Tidak dihapus saat logout.
+final lastEmailStorageProvider =
+    Provider<LastEmailStorage>((ref) => MemoryLastEmailStorage());
 
 final apiClientProvider = Provider<ApiClient>((ref) {
   return ApiClient(

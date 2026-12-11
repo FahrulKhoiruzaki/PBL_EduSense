@@ -67,9 +67,11 @@ class SessionNotifier extends Notifier<Session> {
     required String email,
     required String password,
     required TeacherRole role,
+    bool remember = true,
   }) async {
     try {
-      final result = await _auth.login(email: email, password: password);
+      final result =
+          await _auth.login(email: email, password: password, remember: remember);
       final classes = result.classesFor(role);
       if (classes.isEmpty) {
         await _auth.logout();
@@ -78,6 +80,11 @@ class SessionNotifier extends Notifier<Session> {
             : 'Akun ini belum ditugaskan sebagai guru mapel. Hubungi admin sekolah.';
       }
       _start(result, role, classes);
+      // Simpan email hanya untuk role yang benar-benar berhasil login, supaya
+      // prefill di layar login tidak mengisi email akun tanpa akses ke role itu.
+      await ref
+          .read(lastEmailStorageProvider)
+          .write('guru.${role.name}', email);
       return null;
     } on ApiException catch (e) {
       await ref.read(tokenStorageProvider).clear();

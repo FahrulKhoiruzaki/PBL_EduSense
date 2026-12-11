@@ -45,6 +45,11 @@ class WebSessionNotifier extends Notifier<WebSession> {
         role: role,
         user: result.user,
       );
+      // Simpan email hanya untuk role yang benar-benar berhasil login, supaya
+      // prefill di layar login tidak mengisi email akun tanpa akses ke role itu.
+      await ref
+          .read(lastEmailStorageProvider)
+          .write('web.${role.apiValue}', email);
       return null;
     } on ApiException catch (e) {
       return e.message;

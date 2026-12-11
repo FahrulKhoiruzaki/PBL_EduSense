@@ -208,7 +208,14 @@ void main() {
           isA<ApiException>()
               .having((e) => e.statusCode, 'statusCode', 422)
               .having((e) => e.type, 'type', ApiErrorType.validation)
-              .having((e) => e.message, 'message', contains('Wajah tidak terdeteksi')),
+              // Alasan spesifik dari embedder diteruskan apa adanya, seperti
+              // penolakan server (mis. "Wajah terlalu kecil").
+              .having((e) => e.message, 'message', 'Tidak ada wajah pada gambar.')
+              .having(
+                (e) => e.fieldErrors,
+                'fieldErrors',
+                containsPair('foto', 'Wajah tidak terdeteksi.'),
+              ),
         ),
       );
       expect(adapter.requests, isEmpty);

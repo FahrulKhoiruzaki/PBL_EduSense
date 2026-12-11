@@ -23,6 +23,7 @@ class _SignedOutAuthRepository implements AuthRepository {
   Future<AuthSession> login({
     required String email,
     required String password,
+    bool remember = true,
   }) => throw UnimplementedError('Login tidak dipakai di smoke test ini.');
 
   @override

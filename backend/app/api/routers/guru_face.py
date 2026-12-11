@@ -141,6 +141,20 @@ def scan_face(
         min_margin=settings.face_min_margin,
     )
     if match is None:
+        # Ada wajah terdaftar dengan versi model lain -> tidak akan pernah cocok dengan
+        # versi ini. Beri pesan jelas agar tidak terkesan "hilang" setelah didaftarkan.
+        stale = db.scalar(
+            select(func.count()).select_from(WajahSiswa).where(
+                WajahSiswa.model_version != version
+            )
+        )
+        if stale:
+            return FaceScanOut(
+                hasil="tidak_dikenali",
+                kode="FaceNotRecognized",
+                pesan="Wajah terdaftar dengan versi model lama. "
+                "Minta wali kelas menghapus lalu mendaftarkan ulang wajah siswa.",
+            )
         return not_recognized
 
     siswa = db.get(Siswa, match.siswa_id)
@@ -170,6 +184,8 @@ def scan_face(
             nama=siswa.nama,
             kelas=kelas.nama_kelas,
             waktu=str(result.waktu) if result.waktu else None,
+            nis=siswa.nis,
+            akurasi=round(match.similarity, 4),
         )
 
     return FaceScanOut(
@@ -179,6 +195,8 @@ def scan_face(
         kelas=kelas.nama_kelas,
         waktu=str(result.waktu),
         status=result.status.value,
+        nis=siswa.nis,
+        akurasi=round(match.similarity, 4),
     )
 
 

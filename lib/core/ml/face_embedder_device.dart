@@ -6,15 +6,18 @@ import 'package:image/image.dart' as img;
 import 'package:tflite_flutter/tflite_flutter.dart';
 
 import 'face_embedder.dart';
+import 'face_guide.dart';
 
 FaceEmbedder createFaceEmbedder() => DeviceFaceEmbedder();
 
 /// Embedding wajah di HP: ML Kit mendeteksi wajah, crop 160x160, lalu FaceNet TFLite
 /// (`assets/ml/facenet_vggface2_512.tflite`) menghasilkan vektor 512-d.
 ///
-/// Pipeline mengikuti `FaceNetEmbedder` di backend: margin 20 px, wajah terbesar, resize
-/// 160x160, gerbang ukuran dan ketajaman yang sama. Bedanya hanya detektor (ML Kit, bukan
-/// MTCNN), sehingga skor di HP dapat sedikit bergeser; validasi dengan foto siswa nyata.
+/// Pipeline mengikuti `FaceNetEmbedder` di backend: margin 20 px, resize 160x160,
+/// gerbang ukuran dan ketajaman yang sama. Wajah yang di-crop dipilih dengan
+/// [selectGuideFace] (paling dekat pusat panduan) supaya sama dengan wajah yang
+/// divalidasi overlay kamera. Bedanya hanya detektor (ML Kit, bukan MTCNN), sehingga
+/// skor di HP dapat sedikit bergeser; validasi dengan foto siswa nyata.
 class DeviceFaceEmbedder implements FaceEmbedder {
   Future<bool>? _ready;
   Interpreter? _interpreter;
@@ -45,12 +48,16 @@ class DeviceFaceEmbedder implements FaceEmbedder {
       }
       _interpreter = interpreter;
       _detector = FaceDetector(
-        options: FaceDetectorOptions(performanceMode: FaceDetectorMode.accurate),
+        options: FaceDetectorOptions(
+          performanceMode: FaceDetectorMode.accurate,
+        ),
       );
       return true;
     } catch (e) {
       // Paling umum: berkas model belum ada di assets/ml/. Aplikasi lanjut dengan server.
-      debugPrint('FaceEmbedder: model perangkat tidak tersedia ($e). Memakai server.');
+      debugPrint(
+        'FaceEmbedder: model perangkat tidak tersedia ($e). Memakai server.',
+      );
       return false;
     }
   }
@@ -65,21 +72,39 @@ class DeviceFaceEmbedder implements FaceEmbedder {
 
   Future<FaceEmbedOutcome> _embed(Uint8List jpeg) async {
     if (!await isAvailable()) {
-      throw StateError('FaceEmbedder tidak tersedia; periksa isAvailable() dulu.');
+      throw StateError(
+        'FaceEmbedder tidak tersedia; periksa isAvailable() dulu.',
+      );
     }
 
     final decoded = img.decodeImage(jpeg);
-    if (decoded == null) return const FaceNotFound('Berkas bukan gambar yang valid.');
+    if (decoded == null) {
+      return const FaceNotFound('Berkas bukan gambar yang valid.');
+    }
     var image = img.bakeOrientation(decoded);
     final longest = image.width > image.height ? image.width : image.height;
     if (longest > faceMaxImageSide) {
       image = image.width >= image.height
-          ? img.copyResize(image, width: faceMaxImageSide, interpolation: img.Interpolation.linear)
-          : img.copyResize(image, height: faceMaxImageSide, interpolation: img.Interpolation.linear);
+          ? img.copyResize(
+              image,
+              width: faceMaxImageSide,
+              interpolation: img.Interpolation.linear,
+            )
+          : img.copyResize(
+              image,
+              height: faceMaxImageSide,
+              interpolation: img.Interpolation.linear,
+            );
     }
+    debugPrint('Embedder: frame ${image.width}x${image.height}.');
 
-    final face = await _largestFace(image);
+    final face = await _guideFace(image);
     if (face == null) return const FaceNotFound('Tidak ada wajah pada gambar.');
+    debugPrint(
+      'Embedder: wajah dipilih ${face.width.toStringAsFixed(0)}x'
+      '${face.height.toStringAsFixed(0)} px di '
+      '(${face.left.toStringAsFixed(0)}, ${face.top.toStringAsFixed(0)}).',
+    );
     if (face.width < faceMinPixels || face.height < faceMinPixels) {
       return const FaceNotFound('Wajah terlalu kecil. Dekatkan kamera.');
     }
@@ -99,45 +124,88 @@ class DeviceFaceEmbedder implements FaceEmbedder {
     }
 
     final crop = img.copyResize(
-      img.copyCrop(image, x: box.left, y: box.top, width: cropWidth, height: cropHeight),
+      img.copyCrop(
+        image,
+        x: box.left,
+        y: box.top,
+        width: cropWidth,
+        height: cropHeight,
+      ),
       width: faceInputSize,
       height: faceInputSize,
       interpolation: img.Interpolation.linear,
     );
     final rgb = crop.getBytes(order: img.ChannelOrder.rgb);
 
-    if (laplacianVariance(rgb, faceInputSize, faceInputSize) < faceMinSharpness) {
+    if (laplacianVariance(rgb, faceInputSize, faceInputSize) <
+        faceMinSharpness) {
+      debugPrint('Embedder: crop terlalu buram, embedding dibatalkan.');
       return const FaceNotFound('Foto terlalu buram. Ulangi pengambilan foto.');
     }
 
-    final input = faceModelInput(rgb).reshape<double>([1, faceInputSize, faceInputSize, 3]);
+    final input = faceModelInput(rgb)
+        .reshape<double>([1, faceInputSize, faceInputSize, 3]);
     final output = [List<double>.filled(faceEmbeddingSize, 0)];
     _interpreter!.run(input, output);
 
     final vector = l2Normalize(output[0]);
-    if (vector == null) return const FaceNotFound('Embedding wajah tidak valid.');
+    if (vector == null) {
+      return const FaceNotFound('Embedding wajah tidak valid.');
+    }
+    debugPrint('Embedder: embedding ${vector.length}-d selesai.');
     return FaceEmbedded(FaceEmbedding(vector));
   }
 
-  /// Wajah terbesar (piksel pada gambar yang sudah diputar sesuai EXIF), atau `null`.
+  /// Wajah yang dipilih untuk di-crop, atau `null`.
+  ///
+  /// Semua wajah dari detektor dinormalkan ke 0-1 lalu dipilih dengan
+  /// [selectGuideFace], aturan yang sama dengan analyzer overlay: wajah terdekat
+  /// pusat panduan menang, bukan yang terbesar. Dengan begitu crop untuk model
+  /// selalu wajah yang tadi divalidasi di layar.
   ///
   /// ML Kit hanya menerima berkas, jadi gambar yang sudah dinormalkan orientasinya ditulis
   /// ke berkas sementara. Crop untuk model tetap diambil dari piksel asli, bukan dari berkas ini.
-  Future<({double left, double top, double right, double bottom, double width, double height})?>
-      _largestFace(img.Image image) async {
+  Future<
+    ({
+      double left,
+      double top,
+      double right,
+      double bottom,
+      double width,
+      double height,
+    })?
+  >
+  _guideFace(img.Image image) async {
     final dir = await Directory.systemTemp.createTemp('wajah_');
     try {
       final file = File('${dir.path}/frame.jpg');
       await file.writeAsBytes(img.encodeJpg(image, quality: 92));
-      final faces = await _detector!.processImage(InputImage.fromFilePath(file.path));
-      if (faces.isEmpty) return null;
+      final List<Face> faces;
+      try {
+        faces = await _detector!.processImage(
+          InputImage.fromFilePath(file.path),
+        );
+      } catch (e) {
+        debugPrint('Embedder: deteksi wajah gagal ($e).');
+        rethrow;
+      }
+      if (faces.isEmpty) {
+        debugPrint('Embedder: tidak ada wajah terdeteksi.');
+        return null;
+      }
 
-      final largest = faces.reduce((a, b) {
-        final areaA = a.boundingBox.width * a.boundingBox.height;
-        final areaB = b.boundingBox.width * b.boundingBox.height;
-        return areaA >= areaB ? a : b;
-      });
-      final r = largest.boundingBox;
+      final boxes = [
+        for (final face in faces)
+          FaceBox(
+            left: face.boundingBox.left / image.width,
+            top: face.boundingBox.top / image.height,
+            width: face.boundingBox.width / image.width,
+            height: face.boundingBox.height / image.height,
+          ),
+      ];
+      final index = selectGuideFace(boxes: boxes);
+      debugPrint('Embedder: ${faces.length} wajah, dipilih #${index + 1}.');
+      final r = faces[index].boundingBox;
       return (
         left: r.left,
         top: r.top,

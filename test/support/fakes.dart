@@ -1,5 +1,7 @@
 import 'dart:typed_data';
 
+import 'package:edu_sense/core/ml/face_analyzer.dart';
+import 'package:edu_sense/core/ml/face_guide.dart';
 import 'package:edu_sense/core/network/api_exception.dart';
 import 'package:edu_sense/features/admin/data/admin_models.dart';
 import 'package:edu_sense/features/admin/data/cms_models.dart';
@@ -13,21 +15,42 @@ import 'package:edu_sense/repositories/auth_repository.dart';
 import 'package:edu_sense/repositories/guru_repository.dart';
 import 'package:edu_sense/repositories/parent_repository.dart';
 
-ApiException apiError(String message, {ApiErrorType type = ApiErrorType.validation}) =>
-    ApiException(type: type, message: message);
+ApiException apiError(
+  String message, {
+  ApiErrorType type = ApiErrorType.validation,
+}) => ApiException(type: type, message: message);
 
 class FakeAdminRepository implements AdminRepository {
   FakeAdminRepository() {
     guru = [
-      const Guru(id: 'g1', name: 'Bu Rina', email: 'bu.rina@contoh.id', role: GuruRole.wali),
-      const Guru(id: 'g2', name: 'Pak Andi', email: 'pak.andi@contoh.id', role: GuruRole.mapel),
-      const Guru(id: 'g3', name: 'Bu Sari', email: 'bu.sari@contoh.id', role: GuruRole.wali),
+      const Guru(
+        id: 'g1',
+        name: 'Bu Rina',
+        email: 'bu.rina@contoh.id',
+        role: GuruRole.wali,
+      ),
+      const Guru(
+        id: 'g2',
+        name: 'Pak Andi',
+        email: 'pak.andi@contoh.id',
+        role: GuruRole.mapel,
+      ),
+      const Guru(
+        id: 'g3',
+        name: 'Bu Sari',
+        email: 'bu.sari@contoh.id',
+        role: GuruRole.wali,
+      ),
     ];
     siswa = [
       for (var i = 1; i <= 12; i++)
         Siswa(
           id: 's$i',
-          name: i == 1 ? 'Ahmad Rizky' : i == 2 ? 'Siti Aulia' : 'Siswa Lima $i',
+          name: i == 1
+              ? 'Ahmad Rizky'
+              : i == 2
+              ? 'Siti Aulia'
+              : 'Siswa Lima $i',
           email: i == 1 ? 'orangtua@contoh.id' : 'ortu.lima$i@contoh.id',
           classCode: '5A',
           parentName: 'Orang tua Wali$i',
@@ -42,8 +65,16 @@ class FakeAdminRepository implements AdminRepository {
         ),
     ];
     admins = [
-      const AdminUser(id: 'a1', name: 'Admin Sekolah', email: 'admin@contoh.id'),
-      const AdminUser(id: 'a2', name: 'Admin Tata Usaha', email: 'tu@contoh.id'),
+      const AdminUser(
+        id: 'a1',
+        name: 'Admin Sekolah',
+        email: 'admin@contoh.id',
+      ),
+      const AdminUser(
+        id: 'a2',
+        name: 'Admin Tata Usaha',
+        email: 'tu@contoh.id',
+      ),
     ];
     classes = {
       '5A': const Kelas(code: '5A', waliId: 'g1', mapelIds: ['g2']),
@@ -71,8 +102,10 @@ class FakeAdminRepository implements AdminRepository {
   ApiException? failMutation;
   var _next = 100;
 
-  void _log(LogType type, String message) =>
-      log = [LogAktivitas(time: DateTime(2026, 10, 8, 9), type: type, message: message), ...log];
+  void _log(LogType type, String message) => log = [
+    LogAktivitas(time: DateTime(2026, 10, 8, 9), type: type, message: message),
+    ...log,
+  ];
 
   @override
   Future<AdminUser> fetchMe() async => admins.first;
@@ -110,9 +143,15 @@ class FakeAdminRepository implements AdminRepository {
   Future<void> setWali(String code, String guruId) async {
     final next = {...classes};
     for (final e in classes.entries) {
-      if (e.value.waliId == guruId) next[e.key] = Kelas(code: e.key, mapelIds: e.value.mapelIds);
+      if (e.value.waliId == guruId) {
+        next[e.key] = Kelas(code: e.key, mapelIds: e.value.mapelIds);
+      }
     }
-    next[code] = Kelas(code: code, waliId: guruId, mapelIds: next[code]!.mapelIds);
+    next[code] = Kelas(
+      code: code,
+      waliId: guruId,
+      mapelIds: next[code]!.mapelIds,
+    );
     classes = next;
   }
 
@@ -128,7 +167,11 @@ class FakeAdminRepository implements AdminRepository {
         mapelIds: [...k.mapelIds, if (!k.mapelIds.contains(guruId)) guruId],
         assignments: [
           ...k.displayAssignments,
-          MapelAssignment(guruId: guruId, subjectId: subjectId, subjectName: 'Mapel $subjectId'),
+          MapelAssignment(
+            guruId: guruId,
+            subjectId: subjectId,
+            subjectName: 'Mapel $subjectId',
+          ),
         ],
       ),
     };
@@ -167,7 +210,8 @@ class FakeAdminRepository implements AdminRepository {
     _log(LogType.siswa, '${studentIds.length} siswa dipindah ke $targetClass');
   }
 
-  Credentials _creds(String email) => (email: email, password: 'Sdn-temp-${_next++}');
+  Credentials _creds(String email) =>
+      (email: email, password: 'Sdn-temp-${_next++}');
 
   @override
   Future<Credentials> createGuru({
@@ -177,14 +221,31 @@ class FakeAdminRepository implements AdminRepository {
   }) async {
     guru = [
       ...guru,
-      Guru(id: 'g${_next++}', name: name, email: email, role: role, mustChangePassword: true),
+      Guru(
+        id: 'g${_next++}',
+        name: name,
+        email: email,
+        role: role,
+        mustChangePassword: true,
+      ),
     ];
     return _creds(email);
   }
 
   @override
-  Future<Credentials> createAdmin({required String name, required String email}) async {
-    admins = [...admins, AdminUser(id: 'a${_next++}', name: name, email: email, mustChangePassword: true)];
+  Future<Credentials> createAdmin({
+    required String name,
+    required String email,
+  }) async {
+    admins = [
+      ...admins,
+      AdminUser(
+        id: 'a${_next++}',
+        name: name,
+        email: email,
+        mustChangePassword: true,
+      ),
+    ];
     return _creds(email);
   }
 
@@ -230,7 +291,11 @@ class FakeAdminRepository implements AdminRepository {
       _creds(guru.firstWhere((g) => g.id == id).email);
 
   @override
-  Future<void> setActive(AccountType type, String id, {required bool active}) async {
+  Future<void> setActive(
+    AccountType type,
+    String id, {
+    required bool active,
+  }) async {
     guru = [
       for (final g in guru)
         g.id == id
@@ -256,12 +321,17 @@ class FakeAdminRepository implements AdminRepository {
     required String oldPassword,
     required String newPassword,
   }) async {
-    if (oldPassword != adminPassword) throw apiError('Password lama tidak sesuai.');
+    if (oldPassword != adminPassword) {
+      throw apiError('Password lama tidak sesuai.');
+    }
     adminPassword = newPassword;
   }
 
   @override
-  Future<void> saveSettings({required String academicYear, required String lateLimit}) async {
+  Future<void> saveSettings({
+    required String academicYear,
+    required String lateLimit,
+  }) async {
     year = academicYear;
     late = lateLimit;
   }
@@ -269,11 +339,33 @@ class FakeAdminRepository implements AdminRepository {
   // Kelola Website (CMS)
 
   var cmsPages = <CmsPage>[
-    const CmsPage(kunci: 'hero-title', label: 'Judul utama (Hero)', grup: 'Beranda', baris: 2, isi: 'Judul awal'),
-    const CmsPage(kunci: 'sambutan', label: 'Sambutan sekolah', grup: 'Beranda', baris: 6, isi: ''),
-    const CmsPage(kunci: 'visi', label: 'Visi', grup: 'Profil Sekolah', baris: 3, isi: 'Visi awal'),
+    const CmsPage(
+      kunci: 'hero-title',
+      label: 'Judul utama (Hero)',
+      grup: 'Beranda',
+      baris: 2,
+      isi: 'Judul awal',
+    ),
+    const CmsPage(
+      kunci: 'sambutan',
+      label: 'Sambutan sekolah',
+      grup: 'Beranda',
+      baris: 6,
+      isi: '',
+    ),
+    const CmsPage(
+      kunci: 'visi',
+      label: 'Visi',
+      grup: 'Profil Sekolah',
+      baris: 3,
+      isi: 'Visi awal',
+    ),
   ];
-  var cmsSchool = const CmsSchool(nama: 'SDN 02 Pakunden', kota: 'Blitar', whatsapp: '6281200000000');
+  var cmsSchool = const CmsSchool(
+    nama: 'SDN 02 Pakunden',
+    kota: 'Blitar',
+    whatsapp: '6281200000000',
+  );
   var cmsPosts = <CmsPost>[
     CmsPost(
       slug: 'libur-semester',
@@ -306,7 +398,13 @@ class FakeAdminRepository implements AdminRepository {
     ),
   ];
   var cmsFacilities = <CmsFacility>[
-    const CmsFacility(id: 1, nama: 'Perpustakaan', deskripsi: 'Buku bacaan.', urutan: 1, tampil: true),
+    const CmsFacility(
+      id: 1,
+      nama: 'Perpustakaan',
+      deskripsi: 'Buku bacaan.',
+      urutan: 1,
+      tampil: true,
+    ),
   ];
   var cmsFaqs = <CmsFaq>[
     const CmsFaq(
@@ -374,7 +472,9 @@ class FakeAdminRepository implements AdminRepository {
       telepon: school.telepon,
       email: school.email,
       mediaSosial: school.mediaSosial,
-      whatsapp: digits == null ? null : (digits.startsWith('0') ? '62${digits.substring(1)}' : digits),
+      whatsapp: digits == null
+          ? null
+          : (digits.startsWith('0') ? '62${digits.substring(1)}' : digits),
       petaUrl: school.petaUrl,
     );
     return cmsSchool;
@@ -383,7 +483,10 @@ class FakeAdminRepository implements AdminRepository {
   final photoUploads = <(String, Uint8List)>[];
 
   @override
-  Future<String> replaceSchoolPhoto({required String filename, required Uint8List bytes}) async {
+  Future<String> replaceSchoolPhoto({
+    required String filename,
+    required Uint8List bytes,
+  }) async {
     cmsCalls.add('replaceSchoolPhoto');
     _cmsFail();
     photoUploads.add((filename, bytes));
@@ -396,18 +499,19 @@ class FakeAdminRepository implements AdminRepository {
   Future<List<CmsPostSummary>> fetchPosts() async => cmsPosts;
 
   @override
-  Future<CmsPost> fetchPost(String slug) async => cmsPosts.firstWhere((p) => p.slug == slug);
+  Future<CmsPost> fetchPost(String slug) async =>
+      cmsPosts.firstWhere((p) => p.slug == slug);
 
   CmsPost _post(String slug, CmsPostInput i) => CmsPost(
-        slug: slug,
-        kategori: i.kategori,
-        judul: i.judul,
-        ringkasan: i.ringkasan,
-        tanggal: i.tanggal ?? DateTime(2026, 10, 8),
-        status: i.status,
-        gambarUrl: i.gambarUrl,
-        isi: i.isi,
-      );
+    slug: slug,
+    kategori: i.kategori,
+    judul: i.judul,
+    ringkasan: i.ringkasan,
+    tanggal: i.tanggal ?? DateTime(2026, 10, 8),
+    status: i.status,
+    gambarUrl: i.gambarUrl,
+    isi: i.isi,
+  );
 
   final postInputs = <CmsPostInput>[];
 
@@ -434,21 +538,24 @@ class FakeAdminRepository implements AdminRepository {
   @override
   Future<void> deletePost(String slug) async {
     cmsCalls.add('deletePost:$slug');
-    cmsPosts = [for (final p in cmsPosts) if (p.slug != slug) p];
+    cmsPosts = [
+      for (final p in cmsPosts)
+        if (p.slug != slug) p,
+    ];
   }
 
   @override
   Future<List<CmsActivity>> fetchActivities() async => cmsActivities;
 
   CmsActivity _activity(String slug, CmsActivityInput i) => CmsActivity(
-        slug: slug,
-        kategori: i.kategori,
-        judul: i.judul,
-        deskripsi: i.deskripsi,
-        tanggal: i.tanggal ?? DateTime(2026, 10, 8),
-        status: i.status,
-        fotoUrls: i.fotoUrls,
-      );
+    slug: slug,
+    kategori: i.kategori,
+    judul: i.judul,
+    deskripsi: i.deskripsi,
+    tanggal: i.tanggal ?? DateTime(2026, 10, 8),
+    status: i.status,
+    fotoUrls: i.fotoUrls,
+  );
 
   @override
   Future<CmsActivity> createActivity(CmsActivityInput input) async {
@@ -460,7 +567,10 @@ class FakeAdminRepository implements AdminRepository {
   }
 
   @override
-  Future<CmsActivity> updateActivity(String slug, CmsActivityInput input) async {
+  Future<CmsActivity> updateActivity(
+    String slug,
+    CmsActivityInput input,
+  ) async {
     cmsCalls.add('updateActivity:$slug');
     _cmsFail();
     final item = _activity(slug, input);
@@ -471,20 +581,23 @@ class FakeAdminRepository implements AdminRepository {
   @override
   Future<void> deleteActivity(String slug) async {
     cmsCalls.add('deleteActivity:$slug');
-    cmsActivities = [for (final a in cmsActivities) if (a.slug != slug) a];
+    cmsActivities = [
+      for (final a in cmsActivities)
+        if (a.slug != slug) a,
+    ];
   }
 
   @override
   Future<List<CmsFacility>> fetchFacilities() async => cmsFacilities;
 
   CmsFacility _facility(int id, CmsFacilityInput i) => CmsFacility(
-        id: id,
-        nama: i.nama,
-        deskripsi: i.deskripsi,
-        urutan: i.urutan ?? cmsFacilities.length + 1,
-        tampil: i.tampil,
-        gambarUrl: i.gambarUrl,
-      );
+    id: id,
+    nama: i.nama,
+    deskripsi: i.deskripsi,
+    urutan: i.urutan ?? cmsFacilities.length + 1,
+    tampil: i.tampil,
+    gambarUrl: i.gambarUrl,
+  );
 
   @override
   Future<CmsFacility> createFacility(CmsFacilityInput input) async {
@@ -507,20 +620,23 @@ class FakeAdminRepository implements AdminRepository {
   @override
   Future<void> deleteFacility(int id) async {
     cmsCalls.add('deleteFacility:$id');
-    cmsFacilities = [for (final f in cmsFacilities) if (f.id != id) f];
+    cmsFacilities = [
+      for (final f in cmsFacilities)
+        if (f.id != id) f,
+    ];
   }
 
   @override
   Future<List<CmsFaq>> fetchFaqs() async => cmsFaqs;
 
   CmsFaq _faq(int id, CmsFaqInput i) => CmsFaq(
-        id: id,
-        kategori: i.kategori,
-        pertanyaan: i.pertanyaan,
-        jawaban: i.jawaban,
-        urutan: i.urutan ?? cmsFaqs.length + 1,
-        tampil: i.tampil,
-      );
+    id: id,
+    kategori: i.kategori,
+    pertanyaan: i.pertanyaan,
+    jawaban: i.jawaban,
+    urutan: i.urutan ?? cmsFaqs.length + 1,
+    tampil: i.tampil,
+  );
 
   @override
   Future<CmsFaq> createFaq(CmsFaqInput input) async {
@@ -543,11 +659,17 @@ class FakeAdminRepository implements AdminRepository {
   @override
   Future<void> deleteFaq(int id) async {
     cmsCalls.add('deleteFaq:$id');
-    cmsFaqs = [for (final f in cmsFaqs) if (f.id != id) f];
+    cmsFaqs = [
+      for (final f in cmsFaqs)
+        if (f.id != id) f,
+    ];
   }
 
   @override
-  Future<String> uploadMedia({required String filename, required Uint8List bytes}) async {
+  Future<String> uploadMedia({
+    required String filename,
+    required Uint8List bytes,
+  }) async {
     cmsCalls.add('uploadMedia');
     _cmsFail();
     uploads.add((filename, bytes));
@@ -555,13 +677,20 @@ class FakeAdminRepository implements AdminRepository {
   }
 
   @override
-  Future<List<LessonSchedule>> fetchLessonSchedules(String classCode, {int? day}) async => const [];
+  Future<List<LessonSchedule>> fetchLessonSchedules(
+    String classCode, {
+    int? day,
+  }) async => const [];
 
   @override
-  Future<LessonSchedule> createLessonSchedule(LessonSchedule schedule) async => schedule;
+  Future<LessonSchedule> createLessonSchedule(LessonSchedule schedule) async =>
+      schedule;
 
   @override
-  Future<LessonSchedule> updateLessonSchedule(int id, LessonSchedule schedule) async => schedule;
+  Future<LessonSchedule> updateLessonSchedule(
+    int id,
+    LessonSchedule schedule,
+  ) async => schedule;
 
   @override
   Future<void> deleteLessonSchedule(int id) async {}
@@ -609,12 +738,20 @@ class FakeParentRepository implements ParentRepository {
           name: 'Anak $childId',
           nis: null,
           className: '-',
-          period: periodId == null ? periods.first : periods.firstWhere((p) => p.id == periodId),
+          period: periodId == null
+              ? periods.first
+              : periods.firstWhere((p) => p.id == periodId),
           literasi: null,
           numerasi: null,
           classification: null,
           summary: const ReportSummary(
-              subjects: 0, complete: 0, incomplete: 0, notGraded: 0, noComponents: 0, average: null),
+            subjects: 0,
+            complete: 0,
+            incomplete: 0,
+            notGraded: 0,
+            noComponents: 0,
+            average: null,
+          ),
           subjects: const [],
           history: const [],
           legacyGrades: 0,
@@ -627,17 +764,23 @@ class FakeParentRepository implements ParentRepository {
   FakeParentRepository() {
     final days = <HariKehadiran>[];
     const marks = {
-      9: {9: AttendanceStatus.terlambat, 15: AttendanceStatus.izin, 23: AttendanceStatus.sakit},
+      9: {
+        9: AttendanceStatus.terlambat,
+        15: AttendanceStatus.izin,
+        23: AttendanceStatus.sakit,
+      },
       10: {5: AttendanceStatus.terlambat, 7: AttendanceStatus.terlambat},
     };
     for (final (month, last) in [(9, 30), (10, 8)]) {
       for (var d = 1; d <= last; d++) {
         final date = DateTime(2026, month, d);
         if (date.weekday <= DateTime.friday) {
-          days.add(HariKehadiran(
-            tanggal: date,
-            status: marks[month]![d] ?? AttendanceStatus.hadir,
-          ));
+          days.add(
+            HariKehadiran(
+              tanggal: date,
+              status: marks[month]![d] ?? AttendanceStatus.hadir,
+            ),
+          );
         }
       }
     }
@@ -662,7 +805,9 @@ class FakeParentRepository implements ParentRepository {
           TrendPoint(weekStart: DateTime(2026, 9, 28), value: 81, count: 2),
           TrendPoint(weekStart: DateTime(2026, 10, 5), value: 82, count: 1),
         ],
-        attendance: [TrendPoint(weekStart: DateTime(2026, 10, 5), value: 96, count: 5)],
+        attendance: [
+          TrendPoint(weekStart: DateTime(2026, 10, 5), value: 96, count: 5),
+        ],
       ),
       riwayatKlasifikasi: const [
         RiwayatKlasifikasi(bulan: 'Agustus', klasifikasi: Classification.cukup),
@@ -712,8 +857,16 @@ class FakeParentRepository implements ParentRepository {
 
   late final List<HariKehadiran> attendance;
   List<ParentNotification> notifications = const [
-    ParentNotification(id: 11, title: 'Nilai Literasi baru ditambahkan.', gradeId: 1),
-    ParentNotification(id: 12, title: 'Kehadiran hari ini tercatat: Hadir.', tab: 2),
+    ParentNotification(
+      id: 11,
+      title: 'Nilai Literasi baru ditambahkan.',
+      gradeId: 1,
+    ),
+    ParentNotification(
+      id: 12,
+      title: 'Kehadiran hari ini tercatat: Hadir.',
+      tab: 2,
+    ),
   ];
   final markedRead = <int>[];
   ApiException? failChildren;
@@ -790,10 +943,17 @@ class FakeAuthRepository implements AuthRepository {
   var loggedOut = false;
 
   @override
-  Future<AuthSession> login({required String email, required String password}) async {
+  Future<AuthSession> login({
+    required String email,
+    required String password,
+    bool remember = true,
+  }) async {
     final a = accounts[email];
     if (a == null || password != 'Guru12345') {
-      throw apiError('Email atau password tidak sesuai.', type: ApiErrorType.unauthorized);
+      throw apiError(
+        'Email atau password tidak sesuai.',
+        type: ApiErrorType.unauthorized,
+      );
     }
     return AuthSession(
       token: 't',
@@ -814,7 +974,8 @@ class FakeAuthRepository implements AuthRepository {
   Future<AuthSession?> restore() async => null;
 
   @override
-  Future<void> changePassword({required String newPassword}) async => changedPassword = newPassword;
+  Future<void> changePassword({required String newPassword}) async =>
+      changedPassword = newPassword;
 
   @override
   Future<void> logout() async => loggedOut = true;
@@ -892,9 +1053,9 @@ class FakeGuruRepository implements GuruRepository {
 
   @override
   Future<List<ClassInfo>> fetchClassSummaries() async => [
-        const ClassInfo(code: '5A', studentCount: 3, attendancePercent: 67),
-        const ClassInfo(code: '5B', studentCount: 0, attendancePercent: 0),
-      ];
+    const ClassInfo(code: '5A', studentCount: 3, attendancePercent: 67),
+    const ClassInfo(code: '5B', studentCount: 0, attendancePercent: 0),
+  ];
 
   @override
   Future<ClassData> fetchClassData(String classCode, {int? periodId}) async {
@@ -942,7 +1103,13 @@ class FakeGuruRepository implements GuruRepository {
           weight: 40,
           active: true,
         ),
-        GradeComponent(id: 101, name: 'Lama', category: null, weight: null, active: false),
+        GradeComponent(
+          id: 101,
+          name: 'Lama',
+          category: null,
+          weight: null,
+          active: false,
+        ),
       ],
     ),
     ClassSubject(
@@ -952,7 +1119,13 @@ class FakeGuruRepository implements GuruRepository {
       type: SubjectType.muatanLokal,
       canInput: true,
       components: [
-        GradeComponent(id: 110, name: 'Praktik', category: null, weight: null, active: true),
+        GradeComponent(
+          id: 110,
+          name: 'Praktik',
+          category: null,
+          weight: null,
+          active: true,
+        ),
       ],
     ),
   ];
@@ -970,32 +1143,39 @@ class FakeGuruRepository implements GuruRepository {
   Future<List<AcademicPeriod>> fetchPeriods() async => periods;
 
   @override
-  Future<List<ClassSubject>> fetchClassSubjects(String classCode, {int? periodId}) async =>
-      subjects;
+  Future<List<ClassSubject>> fetchClassSubjects(
+    String classCode, {
+    int? periodId,
+  }) async => subjects;
 
   @override
-  Future<SubjectRecap> fetchRecap(String classCode, {required int subjectId, int? periodId}) async =>
-      SubjectRecap(
-        period: periods.first,
-        subjectName: subjects.firstWhere((s) => s.id == subjectId).name,
-        components: subjects.firstWhere((s) => s.id == subjectId).components,
-        weighted: false,
-        rows: const [
-          RecapRow(
-            studentId: 1,
-            name: 'Ahmad Rizky',
-            componentScores: [85, null],
-            finalScore: 85,
-            status: GradeStatus.lengkap,
-            filled: 1,
-            required: 1,
-          ),
-        ],
-      );
+  Future<SubjectRecap> fetchRecap(
+    String classCode, {
+    required int subjectId,
+    int? periodId,
+  }) async => SubjectRecap(
+    period: periods.first,
+    subjectName: subjects.firstWhere((s) => s.id == subjectId).name,
+    components: subjects.firstWhere((s) => s.id == subjectId).components,
+    weighted: false,
+    rows: const [
+      RecapRow(
+        studentId: 1,
+        name: 'Ahmad Rizky',
+        componentScores: [85, null],
+        finalScore: 85,
+        status: GradeStatus.lengkap,
+        filled: 1,
+        required: 1,
+      ),
+    ],
+  );
 
   @override
-  Future<ClassificationSummary> fetchClassification(String classCode, {int? periodId}) async =>
-      classification;
+  Future<ClassificationSummary> fetchClassification(
+    String classCode, {
+    int? periodId,
+  }) async => classification;
 
   /// null = siswa belum punya rapor apa pun (semua kosong dari backend).
   StudentReport? studentReport;
@@ -1008,7 +1188,11 @@ class FakeGuruRepository implements GuruRepository {
   Map<(String, int), StudentReport> studentReports = const {};
 
   @override
-  Future<StudentReport> fetchStudentReport(String classCode, int studentId, {int? periodId}) async {
+  Future<StudentReport> fetchStudentReport(
+    String classCode,
+    int studentId, {
+    int? periodId,
+  }) async {
     studentReportCalls.add((classCode, studentId, periodId));
     final byStudent = studentReports[(classCode, studentId)];
     if (byStudent != null) return byStudent;
@@ -1023,7 +1207,13 @@ class FakeGuruRepository implements GuruRepository {
           numerasi: null,
           classification: null,
           summary: const ReportSummary(
-            subjects: 0, complete: 0, incomplete: 0, notGraded: 0, noComponents: 0, average: null),
+            subjects: 0,
+            complete: 0,
+            incomplete: 0,
+            notGraded: 0,
+            noComponents: 0,
+            average: null,
+          ),
           subjects: const [],
           history: const [],
           legacyGrades: 0,
@@ -1034,18 +1224,28 @@ class FakeGuruRepository implements GuruRepository {
   }
 
   @override
-  Future<List<HistoryItem>> fetchStudentHistory(String classCode, int studentId) async =>
-      studentHistory;
+  Future<List<HistoryItem>> fetchStudentHistory(
+    String classCode,
+    int studentId,
+  ) async => studentHistory;
 
   final classReportPeriods = <int?>[];
 
   ClassReport? classReport;
 
   @override
-  Future<ClassReport> fetchClassReport(String classCode, {int? periodId}) async {
+  Future<ClassReport> fetchClassReport(
+    String classCode, {
+    int? periodId,
+  }) async {
     classReportPeriods.add(periodId);
     return classReport ??
-        ClassReport(period: periods.first, subjects: const [], students: const [], note: null);
+        ClassReport(
+          period: periods.first,
+          subjects: const [],
+          students: const [],
+          note: null,
+        );
   }
 
   /// Riwayat rata-rata kelas per periode; null = belum pernah dipanggil.
@@ -1058,7 +1258,10 @@ class FakeGuruRepository implements GuruRepository {
     classHistoryCalls.add(classCode);
     final history = classHistory;
     if (history != null) return history;
-    throw apiError('Riwayat kelas hanya untuk wali kelas.', type: ApiErrorType.unauthorized);
+    throw apiError(
+      'Riwayat kelas hanya untuk wali kelas.',
+      type: ApiErrorType.unauthorized,
+    );
   }
 
   @override
@@ -1073,7 +1276,12 @@ class FakeGuruRepository implements GuruRepository {
     classes[classCode] = ClassData(
       students: [
         for (final s in data.students)
-          s.id == studentId ? s.copyWith(status: status, time: status.isPresent ? '07:50' : '') : s,
+          s.id == studentId
+              ? s.copyWith(
+                  status: status,
+                  time: status.isPresent ? '07:50' : '',
+                )
+              : s,
       ],
       grades: data.grades,
       averageLiterasi: data.averageLiterasi,
@@ -1116,14 +1324,18 @@ class FakeGuruRepository implements GuruRepository {
   Future<FaceEnrollment> fetchFaceEnrollment({
     required String classCode,
     required int studentId,
-  }) async =>
-      FaceEnrollment(
-        photoCount: enrolledFaces.where((e) => e.$1 == classCode && e.$2 == studentId).length,
-        maxPhotos: faceMax,
-      );
+  }) async => FaceEnrollment(
+    photoCount: enrolledFaces
+        .where((e) => e.$1 == classCode && e.$2 == studentId)
+        .length,
+    maxPhotos: faceMax,
+  );
 
   @override
-  Future<void> resetFace({required String classCode, required int studentId}) async {
+  Future<void> resetFace({
+    required String classCode,
+    required int studentId,
+  }) async {
     faceResets.add((classCode, studentId));
     enrolledFaces.removeWhere((e) => e.$1 == classCode && e.$2 == studentId);
   }
@@ -1132,13 +1344,18 @@ class FakeGuruRepository implements GuruRepository {
   Future<void> finishAttendance(String classCode) async {}
 
   @override
-  Future<void> createGrade(String classCode, GradeInput input) async => createdGrades.add(input);
+  Future<void> createGrade(String classCode, GradeInput input) async =>
+      createdGrades.add(input);
 
   @override
-  Future<void> createGradesBatch(String classCode, BatchGradeInput input) async {}
+  Future<void> createGradesBatch(
+    String classCode,
+    BatchGradeInput input,
+  ) async {}
 
   @override
-  Future<int> importGradesExcel(String classCode, {
+  Future<int> importGradesExcel(
+    String classCode, {
     required int componentId,
     required DateTime date,
     required String assessment,
@@ -1148,7 +1365,8 @@ class FakeGuruRepository implements GuruRepository {
   }) async => 0;
 
   @override
-  Future<Uint8List> downloadGradeTemplate(String classCode) async => Uint8List(0);
+  Future<Uint8List> downloadGradeTemplate(String classCode) async =>
+      Uint8List(0);
 
   @override
   Future<void> updateGrade(int gradeId, GradeInput input) async {}
@@ -1157,7 +1375,10 @@ class FakeGuruRepository implements GuruRepository {
   Future<void> deleteGrade(int gradeId) async {}
 
   @override
-  Future<List<LessonSchedule>> fetchLessonSchedules(String classCode, {int? day}) async => const [];
+  Future<List<LessonSchedule>> fetchLessonSchedules(
+    String classCode, {
+    int? day,
+  }) async => const [];
 
   @override
   Future<List<AppNotification>> fetchNotifications() async => const [];
@@ -1204,9 +1425,22 @@ AdminPeriod adminPeriod(
 
 class FakeAcademicAdminRepository implements AcademicAdminRepository {
   List<AdminPeriod> periods = [
-    adminPeriod(2, '2026/2027', 1,
-        start: DateTime(2026, 7, 13), end: DateTime(2026, 12, 19), active: true, components: 2),
-    adminPeriod(1, '2025/2026', 2, start: DateTime(2026, 1, 5), end: DateTime(2026, 6, 20)),
+    adminPeriod(
+      2,
+      '2026/2027',
+      1,
+      start: DateTime(2026, 7, 13),
+      end: DateTime(2026, 12, 19),
+      active: true,
+      components: 2,
+    ),
+    adminPeriod(
+      1,
+      '2025/2026',
+      2,
+      start: DateTime(2026, 1, 5),
+      end: DateTime(2026, 6, 20),
+    ),
   ];
 
   List<Subject> subjects = const [
@@ -1315,8 +1549,13 @@ class FakeAcademicAdminRepository implements AcademicAdminRepository {
     await _maybeFail();
     createdPeriods.add(input);
     periods = [
-      adminPeriod(periods.length + 10, input.academicYear, input.semester,
-          start: input.start, end: input.end),
+      adminPeriod(
+        periods.length + 10,
+        input.academicYear,
+        input.semester,
+        start: input.start,
+        end: input.end,
+      ),
       ...periods,
     ];
   }
@@ -1329,13 +1568,21 @@ class FakeAcademicAdminRepository implements AcademicAdminRepository {
     activated.add(id);
     periods = [
       for (final p in periods)
-        adminPeriod(p.id, p.academicYear, p.semester,
-            start: p.start, end: p.end, active: p.id == id, grades: p.gradeCount),
+        adminPeriod(
+          p.id,
+          p.academicYear,
+          p.semester,
+          start: p.start,
+          end: p.end,
+          active: p.id == id,
+          grades: p.gradeCount,
+        ),
     ];
   }
 
   @override
-  Future<void> deletePeriod(int id) async => periods = periods.where((p) => p.id != id).toList();
+  Future<void> deletePeriod(int id) async =>
+      periods = periods.where((p) => p.id != id).toList();
 
   @override
   Future<ClassificationRule?> fetchRule(int periodId) async => rule;
@@ -1385,7 +1632,10 @@ class FakeAcademicAdminRepository implements AcademicAdminRepository {
 
   @override
   Future<List<AdminComponent>> fetchComponents({required int periodId}) async =>
-      [for (final c in components) if (c.periodId == periodId) c];
+      [
+        for (final c in components)
+          if (c.periodId == periodId) c,
+      ];
 
   @override
   Future<void> createComponent(ComponentInput input) async {
@@ -1394,7 +1644,8 @@ class FakeAcademicAdminRepository implements AcademicAdminRepository {
   }
 
   @override
-  Future<void> updateComponent(int id, ComponentInput input) async => _maybeFail();
+  Future<void> updateComponent(int id, ComponentInput input) async =>
+      _maybeFail();
 
   @override
   Future<void> setComponentActive(int id, {required bool active}) async {}
@@ -1403,11 +1654,16 @@ class FakeAcademicAdminRepository implements AcademicAdminRepository {
   Future<void> deleteComponent(int id) async {}
 
   @override
-  Future<(int, int)> copyComponents({required int fromPeriodId, required int toPeriodId}) async =>
-      (3, 1);
+  Future<(int, int)> copyComponents({
+    required int fromPeriodId,
+    required int toPeriodId,
+  }) async => (3, 1);
 
   @override
-  Future<ClassificationSummary> fetchClassification({int? periodId, String? classCode}) async {
+  Future<ClassificationSummary> fetchClassification({
+    int? periodId,
+    String? classCode,
+  }) async {
     classificationQueries.add((periodId, classCode));
     return summary ??
         const ClassificationSummary(
@@ -1431,10 +1687,18 @@ class FakeAcademicAdminRepository implements AcademicAdminRepository {
   final studentReportCalls = <(String, int, int?)>[];
 
   @override
-  Future<ClassReport> fetchClassReport(String classCode, {int? periodId}) async {
+  Future<ClassReport> fetchClassReport(
+    String classCode, {
+    int? periodId,
+  }) async {
     classReportCalls.add((classCode, periodId));
     return classReport ??
-        ClassReport(period: periods.first, subjects: const [], students: const [], note: null);
+        ClassReport(
+          period: periods.first,
+          subjects: const [],
+          students: const [],
+          note: null,
+        );
   }
 
   @override
@@ -1444,26 +1708,104 @@ class FakeAcademicAdminRepository implements AcademicAdminRepository {
   }
 
   @override
-  Future<StudentReport> fetchStudentReport(String classCode, int studentId, {int? periodId}) async {
+  Future<StudentReport> fetchStudentReport(
+    String classCode,
+    int studentId, {
+    int? periodId,
+  }) async {
     studentReportCalls.add((classCode, studentId, periodId));
     return studentReport ??
-      StudentReport(
-        studentId: studentId,
-        name: 'Siswa $studentId',
-        nis: null,
-        className: classCode,
-        period: periods.first,
-        literasi: null,
-        numerasi: null,
-        classification: null,
-        summary: const ReportSummary(
-            subjects: 0, complete: 0, incomplete: 0, notGraded: 0, noComponents: 0, average: null),
-        subjects: const [],
-        history: const [],
-        legacyGrades: 0,
-        attendance: AttendanceTally.fromJson(null),
-        trends: TrendSet.empty,
-        note: null,
-      );
+        StudentReport(
+          studentId: studentId,
+          name: 'Siswa $studentId',
+          nis: null,
+          className: classCode,
+          period: periods.first,
+          literasi: null,
+          numerasi: null,
+          classification: null,
+          summary: const ReportSummary(
+            subjects: 0,
+            complete: 0,
+            incomplete: 0,
+            notGraded: 0,
+            noComponents: 0,
+            average: null,
+          ),
+          subjects: const [],
+          history: const [],
+          legacyGrades: 0,
+          attendance: AttendanceTally.fromJson(null),
+          trends: TrendSet.empty,
+          note: null,
+        );
   }
+}
+
+/// Analyzer palsu untuk menguji layar tanpa ML Kit dan kamera sungguhan.
+///
+/// Bawaannya mengembalikan wajah yang sudah pas untuk [FaceGuideTarget] dan
+/// stabil di tengah panduan, sehingga gerbang capture memotret setelah dua frame.
+class FakeFaceAnalyzer implements FaceAnalyzer {
+  FakeFaceAnalyzer({this.available = true, this.onFrame});
+
+  bool available;
+
+  /// Bila diisi, hasil analyzer ditentukan tes (mis. wajah tidak terdeteksi).
+  FrameAnalysis Function(Uint8List jpeg, FaceGuideTarget target)? onFrame;
+
+  final analyzed = <FaceGuideTarget>[];
+
+  /// Merekam apakah tiap panggilan menuntut sudut gerakan, untuk menguji fase
+  /// ketat vs fase longgar.
+  final requireTargetAngles = <bool>[];
+
+  @override
+  Future<bool> isAvailable() async => available;
+
+  @override
+  Future<FrameAnalysis> analyze(
+    Uint8List jpeg, {
+    required FaceGuideTarget target,
+    required bool mirrored,
+    PoseLimits limits = PoseLimits.enrollment,
+    bool requireTargetAngle = true,
+  }) async {
+    analyzed.add(target);
+    requireTargetAngles.add(requireTargetAngle);
+    final custom = onFrame;
+    if (custom != null) return custom(jpeg, target);
+    return FrameAnalysis(
+      observation: evaluateFrame(
+        target: target,
+        mirrored: mirrored,
+        limits: limits,
+        requireTargetAngle: requireTargetAngle,
+        box: const FaceBox(left: 0.35, top: 0.30, width: 0.30, height: 0.40),
+        pose: poseForTarget(target),
+        metrics: const FaceMetrics(
+          brightness: 128,
+          contrast: 40,
+          sharpness: 30,
+        ),
+        faceCount: 1,
+      ),
+      sourceAspect: 0.75,
+    );
+  }
+
+  @override
+  Future<void> dispose() async {}
+}
+
+/// Pose yang memenuhi sudut [target] dalam batas registrasi.
+FacePose poseForTarget(FaceGuideTarget target) {
+  final (yaw, pitch) = switch (target) {
+    FaceGuideTarget.center => (0.0, 0.0),
+    FaceGuideTarget.left => (0.20, 0.0),
+    FaceGuideTarget.right => (-0.20, 0.0),
+    FaceGuideTarget.down => (0.0, 0.18),
+    FaceGuideTarget.up => (0.0, -0.18),
+  };
+  return FacePose(yaw: yaw, pitch: pitch, rollDeg: 0);
 }

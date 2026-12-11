@@ -3,4 +3,7 @@
 # facenet-pytorch dipasang tanpa dependensi karena pin versinya lama (sama seperti notebook 00).
 numpy
 pillow
+# facenet-pytorch 2.6 membutuhkan requests dan tqdm saat memuat bobot model.
+requests
+tqdm
 # pip install --no-deps facenet-pytorch

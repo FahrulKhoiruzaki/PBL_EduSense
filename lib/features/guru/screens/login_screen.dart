@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/network/api_client.dart';
 import '../../../core/theme.dart';
 import '../../../models/app_models.dart';
 import '../../../providers/app_providers.dart';
@@ -66,16 +67,41 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _password = TextEditingController();
   late TeacherRole _role;
   var _obscure = true;
-  var _remember = false;
+  var _remember = true;
   var _busy = false;
   String? _emailError;
   String? _passwordError;
   String? _banner;
 
+  /// Nilai email hasil prefill terakhir, supaya isian manual pengguna tidak
+  /// ditimpa saat berganti role.
+  String? _prefilledEmail;
+
   @override
   void initState() {
     super.initState();
     _role = widget.initialRole;
+    _prefillLastEmail(_role);
+  }
+
+  /// Mengisi kolom email dengan email terakhir yang sukses login PADA ROLE
+  /// [role]. Akun yang tidak punya akses ke role tersebut tidak ikut terisi.
+  void _prefillLastEmail(TeacherRole role) {
+    ref
+        .read(lastEmailStorageProvider)
+        .read('guru.${role.name}')
+        .then((email) {
+      if (!mounted) return;
+      // Hanya timpa bila kolom masih kosong atau isinya hasil prefill sebelumnya.
+      final isPrefilled =
+          _prefilledEmail != null && _email.text == _prefilledEmail;
+      if (_email.text.isEmpty || isPrefilled) {
+        setState(() {
+          _prefilledEmail = email;
+          _email.text = email ?? '';
+        });
+      }
+    });
   }
 
   @override
@@ -88,6 +114,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   void _setRole(TeacherRole role) => setState(() {
         _role = role;
         _banner = null;
+        _prefillLastEmail(role);
       });
 
   Future<void> _submit() async {
@@ -104,7 +131,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     setState(() => _busy = true);
     final error = await ref
         .read(sessionProvider.notifier)
-        .signIn(email: email, password: password, role: _role);
+        .signIn(email: email, password: password, role: _role, remember: _remember);
     if (!mounted) return;
     if (error == null) {
       widget.onAuthenticated?.call();

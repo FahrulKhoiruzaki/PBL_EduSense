@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/network/api_client.dart';
 import '../../../core/theme.dart';
 import '../../../widgets/common_widgets.dart';
 import '../../../widgets/custom_button.dart';
@@ -111,6 +112,23 @@ class _WebLoginScreenState extends ConsumerState<WebLoginScreen> {
   String? _banner;
 
   bool get _isAdmin => widget.role == WebRole.admin;
+
+  @override
+  void initState() {
+    super.initState();
+    _prefillLastEmail();
+  }
+
+  /// Mengisi kolom email dengan email terakhir yang sukses login PADA ROLE
+  /// layar ini. Akun yang tidak punya akses ke role tersebut tidak ikut terisi.
+  Future<void> _prefillLastEmail() async {
+    final email = await ref
+        .read(lastEmailStorageProvider)
+        .read('web.${widget.role.apiValue}');
+    if (email != null && mounted && _email.text.isEmpty) {
+      setState(() => _email.text = email);
+    }
+  }
 
   @override
   void dispose() {

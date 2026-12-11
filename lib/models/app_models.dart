@@ -320,20 +320,40 @@ sealed class FaceScanResult {
 }
 
 class FaceMatched extends FaceScanResult {
-  const FaceMatched({required this.studentId, required this.studentName, required this.time});
+  const FaceMatched({
+    required this.studentId,
+    required this.studentName,
+    required this.time,
+    this.studentNis,
+    this.accuracy,
+  });
 
   final int studentId;
   final String studentName;
   final String time;
+
+  /// NIS sesuai data tersimpan; null bila siswa belum punya NIS atau server lama.
+  final String? studentNis;
+
+  /// Kemiripan wajah terbaik 0..1 dari server; null pada server lama.
+  final double? accuracy;
 }
 
 class FaceDuplicate extends FaceScanResult {
-  const FaceDuplicate({required this.studentName, required this.time, this.studentId});
+  const FaceDuplicate({
+    required this.studentName,
+    required this.time,
+    this.studentId,
+    this.studentNis,
+    this.accuracy,
+  });
 
   /// `null` bila server tidak mengirim ID (server lama); layar lalu memakai nama sebagai kunci.
   final int? studentId;
   final String studentName;
   final String time;
+  final String? studentNis;
+  final double? accuracy;
 }
 
 class FaceNotRecognized extends FaceScanResult {
