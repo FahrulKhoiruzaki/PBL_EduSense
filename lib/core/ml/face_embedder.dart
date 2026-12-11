@@ -12,7 +12,9 @@ const faceInputSize = 160;
 /// Letak berkas model; dibuat oleh notebook 00 Bagian 10 lalu disalin ke `assets/ml/`.
 const faceModelAsset = 'assets/ml/facenet_vggface2_512.tflite';
 
-/// Margin crop (piksel), sama dengan `MARGIN` di notebook dan `FaceNetEmbedder.MARGIN` backend.
+/// Margin crop relatif terhadap ukuran wajah, sama dengan `MARGIN` di notebook dan
+/// `FaceNetEmbedder.MARGIN` backend. Nilai 20 berarti total margin = 20/140 dari sisi wajah,
+/// dibagi dua per sisi (bukan 20 piksel tetap).
 const faceCropMargin = 20;
 
 /// Gerbang kualitas, sama dengan backend (`MIN_FACE_PX`, `MIN_SHARPNESS`).
@@ -74,9 +76,14 @@ class UnavailableFaceEmbedder implements FaceEmbedder {
 
 typedef CropBox = ({int left, int top, int right, int bottom});
 
-/// Kotak crop wajah: kotak deteksi diperlebar `margin / 2` di tiap sisi lalu dipotong ke batas
-/// gambar. Rumus yang sama dengan `FaceNetEmbedder.embed` di backend, dan hasilnya kemudian
-/// diubah ke 160x160 tanpa mempertahankan rasio (seperti MTCNN di notebook).
+/// Kotak crop wajah: kotak deteksi diperlebar dengan margin proporsional terhadap ukuran wajah,
+/// sama dengan `facenet_pytorch.models.utils.detect_face.extract_face` yang dipakai notebook:
+///
+///   total margin = margin * sisi_wajah / (160 - margin)
+///   per sisi     = total margin / 2
+///
+/// Margin horizontal dan vertikal dihitung terpisah karena kotak wajah tidak selalu persegi.
+/// Hasilnya dipotong ke batas gambar, lalu diubah ke 160x160 tanpa mempertahankan rasio.
 CropBox faceCropBox({
   required double left,
   required double top,
@@ -86,12 +93,14 @@ CropBox faceCropBox({
   required int imageHeight,
   int margin = faceCropMargin,
 }) {
-  final half = margin / 2;
+  final scale = margin / (faceInputSize - margin);
+  final halfX = (right - left) * scale / 2;
+  final halfY = (bottom - top) * scale / 2;
   return (
-    left: math.max(0, (left - half).toInt()),
-    top: math.max(0, (top - half).toInt()),
-    right: math.min(imageWidth, (right + half).toInt()),
-    bottom: math.min(imageHeight, (bottom + half).toInt()),
+    left: math.max(0, (left - halfX).toInt()),
+    top: math.max(0, (top - halfY).toInt()),
+    right: math.min(imageWidth, (right + halfX).toInt()),
+    bottom: math.min(imageHeight, (bottom + halfY).toInt()),
   );
 }
 

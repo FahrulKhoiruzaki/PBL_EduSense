@@ -81,11 +81,25 @@ Future<(ApiGuruRepository, _Adapter)> _repo(FaceEmbedder? embedder) async {
 
 void main() {
   group('faceCropBox', () {
-    test('memperlebar kotak setengah margin di tiap sisi', () {
+    test('margin proporsional: wajah 100 px memakai ~7 px per sisi', () {
       final box = faceCropBox(
         left: 100, top: 100, right: 200, bottom: 200, imageWidth: 1000, imageHeight: 1000,
       );
-      expect(box, (left: 90, top: 90, right: 210, bottom: 210));
+      expect(box, (left: 92, top: 92, right: 207, bottom: 207));
+    });
+
+    test('margin proporsional: wajah besar memakai margin lebih lebar', () {
+      final box = faceCropBox(
+        left: 200, top: 200, right: 400, bottom: 400, imageWidth: 1000, imageHeight: 1000,
+      );
+      expect(box, (left: 185, top: 185, right: 414, bottom: 414));
+    });
+
+    test('margin proporsional: wajah kecil memakai margin lebih sempit', () {
+      final box = faceCropBox(
+        left: 100, top: 100, right: 140, bottom: 140, imageWidth: 1000, imageHeight: 1000,
+      );
+      expect(box, (left: 97, top: 97, right: 142, bottom: 142));
     });
 
     test('dipotong ke batas gambar', () {
@@ -99,7 +113,7 @@ void main() {
       final box = faceCropBox(
         left: 100.9, top: 100.9, right: 200.9, bottom: 200.9, imageWidth: 1000, imageHeight: 1000,
       );
-      expect(box, (left: 90, top: 90, right: 210, bottom: 210));
+      expect(box, (left: 93, top: 93, right: 208, bottom: 208));
     });
   });
 

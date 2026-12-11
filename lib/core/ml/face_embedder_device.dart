@@ -13,8 +13,8 @@ FaceEmbedder createFaceEmbedder() => DeviceFaceEmbedder();
 /// Embedding wajah di HP: ML Kit mendeteksi wajah, crop 160x160, lalu FaceNet TFLite
 /// (`assets/ml/facenet_vggface2_512.tflite`) menghasilkan vektor 512-d.
 ///
-/// Pipeline mengikuti `FaceNetEmbedder` di backend: margin 20 px, resize 160x160,
-/// gerbang ukuran dan ketajaman yang sama. Wajah yang di-crop dipilih dengan
+/// Pipeline mengikuti `FaceNetEmbedder` di backend: margin proporsional 20/140 dari sisi wajah,
+/// resize 160x160, gerbang ukuran dan ketajaman yang sama. Wajah yang di-crop dipilih dengan
 /// [selectGuideFace] (paling dekat pusat panduan) supaya sama dengan wajah yang
 /// divalidasi overlay kamera. Bedanya hanya detektor (ML Kit, bukan MTCNN), sehingga
 /// skor di HP dapat sedikit bergeser; validasi dengan foto siswa nyata.

@@ -8,6 +8,7 @@ from app.services.ml_service import (
     FaceNetEmbedder,
     InvalidImage,
     MockFaceEmbedder,
+    crop_face_box,
     laplacian_variance,
 )
 
@@ -17,6 +18,19 @@ def test_sharpness_separates_flat_and_detailed_images():
     noisy = Image.effect_noise((160, 160), 40).convert("RGB")
     assert laplacian_variance(flat) < FaceNetEmbedder.MIN_SHARPNESS
     assert laplacian_variance(noisy) > FaceNetEmbedder.MIN_SHARPNESS
+
+
+def test_crop_box_margin_is_relative_to_face_size():
+    # 140 px: margin total 20 px, jadi 10 px per sisi (sama dengan margin tetap lama).
+    assert crop_face_box(100, 100, 240, 240, 1000, 1000) == (90, 90, 250, 250)
+    # 40 px: margin menyusut mengikuti ukuran wajah.
+    assert crop_face_box(100, 100, 140, 140, 1000, 1000) == (97, 97, 142, 142)
+    # 200 px: margin melebar mengikuti ukuran wajah.
+    assert crop_face_box(200, 200, 400, 400, 1000, 1000) == (185, 185, 414, 414)
+
+
+def test_crop_box_is_clamped_to_image_bounds():
+    assert crop_face_box(2, 3, 990, 995, 1000, 1000) == (0, 0, 1000, 1000)
 
 
 def test_mock_embedder_is_deterministic_and_rejects_non_images():
