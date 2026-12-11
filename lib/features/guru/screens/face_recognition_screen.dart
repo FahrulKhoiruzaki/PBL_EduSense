@@ -12,6 +12,7 @@ import '../../../core/network/api_exception.dart';
 import '../../../core/theme.dart';
 import '../../../models/app_models.dart';
 import '../../../providers/app_providers.dart';
+import '../../../widgets/common_widgets.dart';
 import '../../../widgets/custom_button.dart';
 import '../../../widgets/custom_card.dart';
 import '../providers/face_scan_provider.dart';
@@ -19,9 +20,7 @@ import '../widgets/face_guide_overlay.dart';
 
 enum _Phase { permission, starting, ready, scanning, error }
 
-enum _ScanStep { detecting, processing }
-
-/// Hasil pindai terakhir yang ditampilkan pada panel di bawah preview kamera.
+/// Hasil pindai terakhir yang ditandai langsung di layar kamera (tanpa kartu hasil).
 enum _Mark { none, matched, duplicate, unknown, otherClass }
 
 const _markGreen = Color(0xFF22C55E);
@@ -59,14 +58,17 @@ class _FaceRecognitionScreenState extends ConsumerState<FaceRecognitionScreen>
   static const _holdUnknown = Duration(milliseconds: 1500);
 
   Timer? _autoScan;
+
+  /// Jam real-time di kartu absensi, diperbarui tiap detik.
+  Timer? _clockTick;
   var _message = '';
   var _cameraFailure = false;
   var _stopping = false;
   var _scanGeneration = 0;
-  var _scanStep = _ScanStep.detecting;
   var _mark = _Mark.none;
   var _markName = '';
   var _markTime = '';
+  String _markClass = '';
   String? _markNis;
   double? _markAccuracy;
 
@@ -92,6 +94,9 @@ class _FaceRecognitionScreenState extends ConsumerState<FaceRecognitionScreen>
     WidgetsBinding.instance.addObserver(this);
     if (!widget.startAtPermission) _openCamera();
     _initAnalyzer();
+    _clockTick = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) setState(() {});
+    });
   }
 
   Future<void> _initAnalyzer() async {
@@ -109,6 +114,7 @@ class _FaceRecognitionScreenState extends ConsumerState<FaceRecognitionScreen>
     WidgetsBinding.instance.removeObserver(this);
     _scanGeneration++;
     _autoScan?.cancel();
+    _clockTick?.cancel();
     final camera = _camera;
     _camera = null;
     if (camera != null) unawaited(camera.dispose());
@@ -203,7 +209,6 @@ class _FaceRecognitionScreenState extends ConsumerState<FaceRecognitionScreen>
     final generation = ++_scanGeneration;
     setState(() {
       _phase = _Phase.scanning;
-      _scanStep = _ScanStep.detecting;
       _mark = _Mark.none;
       _guideMessage = null;
       _observation = null;
@@ -262,13 +267,13 @@ class _FaceRecognitionScreenState extends ConsumerState<FaceRecognitionScreen>
       }
 
       if (!mounted || generation != _scanGeneration) return;
-      setState(() => _scanStep = _ScanStep.processing);
       final result = await ref.read(faceScannerProvider)(cls, image);
       if (!mounted || generation != _scanGeneration) return;
       var hold = _holdKnown;
       setState(() {
         _markNis = null;
         _markAccuracy = null;
+        _markClass = cls;
         switch (result) {
           case FaceMatched(
             :final studentId,
@@ -401,9 +406,13 @@ class _FaceRecognitionScreenState extends ConsumerState<FaceRecognitionScreen>
     return switch (_phase) {
       _Phase.permission => _permissionScreen(context, cls, today),
       _Phase.starting => _startingScreen(context, cls, today),
-      _Phase.ready ||
-      _Phase.scanning ||
-      _Phase.error => _stage(context, cls, today),
+      _Phase.ready || _Phase.scanning => _page(context, cls),
+      _Phase.error => ScreenScaffold(
+        title: 'Kelas $cls',
+        barIcon: Icons.close,
+        barTooltip: 'Tutup',
+        children: [_errorCard(context)],
+      ),
     };
   }
 
@@ -574,114 +583,200 @@ class _FaceRecognitionScreenState extends ConsumerState<FaceRecognitionScreen>
     );
   }
 
-  Widget _stage(BuildContext context, String cls, DateTime today) {
+  /// Halaman absensi: frame kamera rounded di atas, data hasil pindai di
+  /// bawahnya, lalu tombol "Input Manual"/"Selesai" — alur khas absensi wajah.
+  Widget _page(BuildContext context, String cls) {
     final scanning = _phase == _Phase.scanning;
-    final camera = _camera;
-    final colors = context.colors;
 
-    return Scaffold(
-      backgroundColor: colors.bg,
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 8, 14, 10),
-          child: Column(
-            children: [
-              _faceHeader(context, cls, today),
-              const SizedBox(height: 10),
-              _instructionCard(context),
-              const SizedBox(height: 10),
-              Expanded(child: _cameraFrame(context, camera, scanning)),
-              const SizedBox(height: 10),
-              if (_phase == _Phase.error)
-                _errorCard(context)
-              else if (_mark != _Mark.none)
-                _resultCard(context, cls)
-              else
-                _scanStatusCard(context, scanning),
-              const SizedBox(height: 10),
-              _recordedBar(context),
-            ],
+    return ScreenScaffold(
+      title: 'Kelas $cls',
+      barIcon: Icons.close,
+      barTooltip: 'Tutup',
+      children: [
+        _cameraFrame(context, scanning),
+        const SizedBox(height: 12),
+        _infoCard(context, scanning),
+        const SizedBox(height: 16),
+        _bottomButtons(context),
+      ],
+    );
+  }
+
+  String get _clockLabel {
+    final now = DateTime.now();
+    String two(int v) => v.toString().padLeft(2, '0');
+    return '${two(now.hour)}:${two(now.minute)}:${two(now.second)}';
+  }
+
+  /// Kartu data hasil pindai: identitas siswa sesuai data tersimpan, status
+  /// kehadiran, tingkat akurasi kemiripan wajah, dan jam real-time.
+  Widget _infoCard(BuildContext context, bool scanning) {
+    final identified = _mark == _Mark.matched || _mark == _Mark.duplicate;
+    final accuracy = _markAccuracy;
+    final statusColor = _markColor;
+    final statusText = scanning
+        ? 'Memindai wajah…'
+        : switch (_mark) {
+            _Mark.matched => 'Hadir tercatat • $_markTime',
+            _Mark.duplicate => 'Sudah tercatat hari ini • $_markTime',
+            _Mark.unknown => 'Wajah belum terdaftar',
+            _Mark.otherClass => 'Siswa terdaftar di kelas lain',
+            _Mark.none => 'Menunggu pindai…',
+          };
+    final recordedNames = _recorded.values.toList().reversed.take(6).toList();
+
+    return CustomCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _infoRow(
+            context,
+            'Nama',
+            identified
+                ? [
+                    _markName,
+                    if ((_markNis ?? '').isNotEmpty) 'NIS $_markNis',
+                  ].join(' • ')
+                : '—',
           ),
-        ),
+          const SizedBox(height: 6),
+          _infoRow(context, 'Kelas', identified ? _markClass : '—'),
+          const SizedBox(height: 6),
+          _infoRow(context, 'Status', statusText, valueColor: statusColor),
+          const SizedBox(height: 6),
+          _infoRow(
+            context,
+            'Akurasi cocok',
+            accuracy != null ? '${(accuracy * 100).toStringAsFixed(1)}%' : '—',
+            valueColor: statusColor,
+          ),
+          const SizedBox(height: 6),
+          _infoRow(context, 'Jam', _clockLabel),
+          if (_mark == _Mark.none && !scanning) ...[
+            const SizedBox(height: 10),
+            Text(
+              'Posisikan wajah siswa di dalam area. Pemindaian berjalan otomatis.',
+              style: context.styleMuted,
+            ),
+          ],
+          const SizedBox(height: 10),
+          Text(
+            recordedNames.isEmpty
+                ? 'Tercatat hadir: ${_recorded.length} siswa'
+                : 'Tercatat hadir: ${_recorded.length} siswa — ${recordedNames.join(' • ')}',
+            style: context.styleMuted,
+          ),
+        ],
       ),
     );
   }
 
-  Widget _cameraFrame(BuildContext context, FaceCamera? camera, bool scanning) {
-    final colors = context.colors;
-    final borderColor = _markColor ?? colors.accent;
-    return Container(
-      width: double.infinity,
-      decoration: BoxDecoration(
-        border: Border.all(color: borderColor, width: 1.5),
-        borderRadius: BorderRadius.circular(22),
-        boxShadow: [
-          BoxShadow(color: borderColor.withAlpha(35), blurRadius: 16),
+  Widget _infoRow(
+    BuildContext context,
+    String label,
+    String value, {
+    Color? valueColor,
+  }) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(width: 96, child: Text(label, style: context.styleMuted)),
+        Text(': ', style: context.styleMuted),
+        Expanded(
+          child: Text(
+            value,
+            style: context.styleBold.copyWith(color: valueColor),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// Tombol aksi di bawah, sama seperti di pendaftaran wajah.
+  Widget _bottomButtons(BuildContext context) {
+    return Row(
+      children: [
+        if (widget.onManualInput != null) ...[
+          Expanded(
+            child: CustomButton(
+              label: 'Input Manual',
+              variant: ButtonVariant.outline,
+              expanded: true,
+              onPressed: _stopping ? null : _openManualInput,
+            ),
+          ),
+          const SizedBox(width: 8),
         ],
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          if (camera != null)
-            camera.buildPreview(context)
-          else
-            ColoredBox(
-              color: colors.su,
-              child: Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
+        Expanded(
+          child: CustomButton(
+            label: 'Selesai',
+            expanded: true,
+            onPressed: _stopping ? null : _stopScan,
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// Frame kamera kotak rounded, seperti di pendaftaran wajah.
+  Widget _cameraFrame(BuildContext context, bool scanning) {
+    final camera = _camera;
+    return AspectRatio(
+      aspectRatio: 3 / 4,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(16),
+        child: ColoredBox(
+          color: Colors.black,
+          child: camera == null
+              ? const Center(
+                  child: CircularProgressIndicator(color: Colors.white),
+                )
+              : Stack(
+                  fit: StackFit.expand,
                   children: [
-                    Icon(
-                      Icons.videocam_off_outlined,
-                      size: 42,
-                      color: colors.st,
+                    camera.buildPreview(context),
+                    FaceGuideOverlay(
+                      observation: _observation,
+                      sourceAspect: _frameAnalysis?.sourceAspect,
+                      mirrored: _lensDirection == CameraLensDirection.front,
+                      gateState: _gateState,
+                      progress: _gateProgress,
+                      message: scanning ? _guideMessage : null,
+                      showMessage: scanning && _mark == _Mark.none,
+                      scanning: scanning && !_analyzerReady,
+                      colorOverride: _markColor,
+                      showFaceBox: false,
+                      plainTopMessage: true,
                     ),
-                    const SizedBox(height: 8),
-                    Text(
-                      'Preview kamera tidak tersedia',
-                      style: context.styleCaption,
+                    if (_mark == _Mark.matched)
+                      const Center(
+                        child: Icon(
+                          Icons.check_circle,
+                          size: 88,
+                          color: _markGreen,
+                        ),
+                      ),
+                    if (scanning && !_analyzerReady)
+                      const Center(
+                        child: CircularProgressIndicator(color: Colors.white),
+                      ),
+                    Align(
+                      alignment: Alignment.topRight,
+                      child: Padding(
+                        padding: const EdgeInsets.all(8),
+                        child: IconButton(
+                          tooltip: 'Ganti kamera',
+                          color: Colors.white,
+                          icon: const Icon(Icons.flip_camera_ios),
+                          onPressed: scanning || _stopping
+                              ? null
+                              : _switchCamera,
+                        ),
+                      ),
                     ),
                   ],
                 ),
-              ),
-            ),
-          if (camera != null)
-            FaceGuideOverlay(
-              observation: _observation,
-              sourceAspect: _frameAnalysis?.sourceAspect,
-              mirrored: _lensDirection == CameraLensDirection.front,
-              gateState: _gateState,
-              progress: _gateProgress,
-              message: scanning ? _guideMessage : null,
-              showMessage: scanning && _mark == _Mark.none,
-              scanning: scanning && !_analyzerReady,
-              colorOverride: _markColor,
-              showFaceBox: false,
-              plainTopMessage: true,
-            ),
-          if (camera != null)
-            Positioned(
-              top: 10,
-              right: 10,
-              child: Material(
-                color: Colors.black.withAlpha(110),
-                shape: const CircleBorder(),
-                child: IconButton(
-                  tooltip: 'Ganti kamera',
-                  color: Colors.white,
-                  icon: const Icon(Icons.flip_camera_ios_rounded),
-                  onPressed: scanning || _stopping ? null : _switchCamera,
-                ),
-              ),
-            ),
-          if (camera != null)
-            Positioned(
-              left: 10,
-              top: 16,
-              child: _CameraActiveBadge(scanning: scanning),
-            ),
-        ],
+        ),
       ),
     );
   }
@@ -692,134 +787,6 @@ class _FaceRecognitionScreenState extends ConsumerState<FaceRecognitionScreen>
     _Mark.duplicate => _markAmber,
     _Mark.unknown || _Mark.otherClass => _markRed,
   };
-
-  Widget _scanStatusCard(BuildContext context, bool scanning) {
-    final colors = context.colors;
-    final title = scanning
-        ? _scanStep == _ScanStep.detecting
-              ? 'Mendeteksi wajah'
-              : 'Memproses identitas'
-        : 'Menunggu wajah';
-    final description = scanning
-        ? _scanStep == _ScanStep.detecting
-              ? 'Tahan posisi sebentar.'
-              : 'Mohon tunggu, identitas sedang diperiksa.'
-        : 'Pemindaian berjalan otomatis. Arahkan wajah siswa ke dalam frame.';
-
-    return CustomCard(
-      margin: EdgeInsets.zero,
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      child: Row(
-        children: [
-          if (scanning)
-            SizedBox(
-              width: 30,
-              height: 30,
-              child: CircularProgressIndicator(
-                strokeWidth: 3,
-                color: colors.accent,
-              ),
-            )
-          else
-            Icon(Icons.face_retouching_natural_rounded, color: colors.accent),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title, style: context.styleBold),
-                const SizedBox(height: 2),
-                Text(description, style: context.styleCaption),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _resultCard(BuildContext context, String classCode) {
-    final colors = context.colors;
-    final (title, detail, color, icon) = switch (_mark) {
-      _Mark.matched => (
-        'Absensi Berhasil',
-        'Hadir tercatat${_markTime.isEmpty ? '' : ' • $_markTime'}',
-        colors.success,
-        Icons.check_circle,
-      ),
-      _Mark.duplicate => (
-        'Absensi sudah tercatat',
-        _markTime.isEmpty
-            ? 'Sudah tercatat hari ini.'
-            : 'Sudah tercatat hari ini • $_markTime',
-        colors.amber,
-        Icons.info_outline_rounded,
-      ),
-      _Mark.unknown => (
-        'Wajah belum terdaftar',
-        'Pastikan wajah terlihat jelas, atau minta wali kelas mendaftarkannya.',
-        colors.danger,
-        Icons.error_outline_rounded,
-      ),
-      _Mark.otherClass => (
-        'Siswa terdaftar di kelas lain',
-        'Pastikan kelas aktif sudah sesuai sebelum melanjutkan.',
-        colors.danger,
-        Icons.school_outlined,
-      ),
-      _Mark.none => ('', '', colors.st, Icons.info_outline_rounded),
-    };
-    final hasStudent = _mark == _Mark.matched || _mark == _Mark.duplicate;
-    final accuracy = _markAccuracy;
-    final nis = _markNis ?? '';
-
-    return CustomCard(
-      dark: true,
-      margin: EdgeInsets.zero,
-      padding: const EdgeInsets.all(12),
-      child: Row(
-        children: [
-          Container(
-            width: 42,
-            height: 42,
-            decoration: BoxDecoration(
-              color: color.withAlpha(35),
-              shape: BoxShape.circle,
-            ),
-            child: Icon(icon, color: color, size: 24),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: context.styleBold.copyWith(color: color),
-                ),
-                if (hasStudent) ...[
-                  const SizedBox(height: 2),
-                  Text(_markName, style: context.styleMedium),
-                  Text(detail, style: context.styleCaption),
-                  Text('Kelas $classCode', style: context.styleCaption),
-                  if (nis.isNotEmpty)
-                    Text('NIS $nis', style: context.styleCaption),
-                  if (accuracy != null)
-                    Text(
-                      'Akurasi ${(accuracy * 100).toStringAsFixed(1)}%',
-                      style: context.styleCaption,
-                    ),
-                ] else
-                  Text(detail, style: context.styleCaption),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 
   Widget _errorCard(BuildContext context) {
     final colors = context.colors;
@@ -875,95 +842,6 @@ class _FaceRecognitionScreenState extends ConsumerState<FaceRecognitionScreen>
             ],
           ),
         ],
-      ),
-    );
-  }
-
-  Widget _recordedBar(BuildContext context) {
-    final colors = context.colors;
-    final names = _recorded.values.toList().reversed.take(4).toList();
-    return CustomCard(
-      margin: EdgeInsets.zero,
-      padding: const EdgeInsets.all(10),
-      child: Column(
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Tercatat hadir: ${_recorded.length} siswa',
-                      style: context.styleBold,
-                    ),
-                    if (names.isNotEmpty)
-                      Text(
-                        names.join(' · '),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: context.styleCaption,
-                      ),
-                  ],
-                ),
-              ),
-              if (widget.onManualInput != null)
-                TextButton.icon(
-                  onPressed: _stopping || _phase == _Phase.scanning
-                      ? null
-                      : _openManualInput,
-                  icon: const Icon(Icons.edit_note_rounded, size: 18),
-                  label: const Text('Input Manual'),
-                  style: TextButton.styleFrom(foregroundColor: colors.accent),
-                ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          CustomButton(
-            label: _stopping ? 'Menghentikan...' : 'Hentikan Scan',
-            icon: Icons.stop_circle_outlined,
-            expanded: true,
-            onPressed: _stopping ? null : _stopScan,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _CameraActiveBadge extends StatelessWidget {
-  const _CameraActiveBadge({required this.scanning});
-
-  final bool scanning;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: Colors.black.withAlpha(125),
-        borderRadius: BorderRadius.circular(99),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 7,
-              height: 7,
-              decoration: BoxDecoration(
-                color: scanning ? colors.accent : colors.success,
-                shape: BoxShape.circle,
-              ),
-            ),
-            const SizedBox(width: 6),
-            Text(
-              scanning ? 'Memindai' : 'Kamera aktif',
-              style: context.styleCaption.copyWith(color: Colors.white),
-            ),
-          ],
-        ),
       ),
     );
   }

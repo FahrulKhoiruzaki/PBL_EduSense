@@ -118,7 +118,7 @@ void main() {
     await tester.pump();
 
     expect(camera.initializations, 1);
-    expect(find.text('Menunggu wajah'), findsOneWidget);
+    expect(find.text('Menunggu pindai…'), findsOneWidget);
 
     await close(tester);
   });
@@ -152,7 +152,7 @@ void main() {
 
       expect(find.text('Mulai Scan'), findsNothing);
       expect(find.textContaining('berjalan otomatis'), findsOneWidget);
-      expect(find.text('Tercatat hadir: 0 siswa'), findsOneWidget);
+      expect(find.textContaining('Tercatat hadir: 0 siswa'), findsOneWidget);
       expect(scans, 0, reason: 'belum dipindai sebelum jeda posisi selesai');
 
       await advance(tester, 1900);
@@ -161,13 +161,13 @@ void main() {
       expect(camera.captures, 1);
       // Hasil hijau hanya muncul setelah pemindaian berhasil disimpan.
       expect(find.byIcon(Icons.check_circle), findsOneWidget);
-      expect(find.text('Ahmad Rizky'), findsWidgets);
+      expect(find.textContaining('Ahmad Rizky'), findsWidgets);
       expect(find.text('Hadir tercatat • 07:41'), findsOneWidget);
       // Identitas sesuai data tersimpan: NIS dan akurasi kemiripan.
-      expect(find.text('NIS 12345'), findsOneWidget);
-      expect(find.text('Akurasi 87.0%'), findsOneWidget);
-      expect(find.text('Absensi Berhasil'), findsOneWidget);
-      expect(find.text('Tercatat hadir: 1 siswa'), findsOneWidget);
+      expect(find.textContaining('NIS 12345'), findsOneWidget);
+      expect(find.text('Akurasi cocok'), findsOneWidget);
+      expect(find.text('87.0%'), findsOneWidget);
+      expect(find.textContaining('Tercatat hadir: 1 siswa'), findsOneWidget);
       expect(find.text('Absensi Berhasil dicatat'), findsNothing);
 
       await close(tester);
@@ -182,14 +182,14 @@ void main() {
       await open(tester, (cls, image) async => queue[scans++]);
 
       await advance(tester, 1900);
-      expect(find.text('Tercatat hadir: 1 siswa'), findsOneWidget);
+      expect(find.textContaining('Tercatat hadir: 1 siswa'), findsOneWidget);
 
       // Tanpa menyentuh apa pun: penanda tampil sebentar, lalu pindai berikutnya.
       await advance(tester, 2500);
 
       expect(scans, 2);
-      expect(find.text('Tercatat hadir: 2 siswa'), findsOneWidget);
-      expect(find.text('Siti Aulia'), findsWidgets);
+      expect(find.textContaining('Tercatat hadir: 2 siswa'), findsOneWidget);
+      expect(find.textContaining('Siti Aulia'), findsWidgets);
       expect(find.text('Scan Ulang'), findsNothing);
       expect(find.text('Scan Siswa Berikutnya'), findsNothing);
 
@@ -221,10 +221,10 @@ void main() {
       expect(find.text('Sudah tercatat hari ini • 07:41'), findsOneWidget);
       expect(find.byIcon(Icons.check_circle), findsNothing);
       // Akurasi tetap ditampilkan walau sudah absen: bukti model mengenali wajahnya.
-      expect(find.text('NIS 12345'), findsOneWidget);
-      expect(find.text('Akurasi 91.0%'), findsOneWidget);
+      expect(find.textContaining('NIS 12345'), findsOneWidget);
+      expect(find.text('91.0%'), findsOneWidget);
       expect(
-        find.text('Tercatat hadir: 1 siswa'),
+        find.textContaining('Tercatat hadir: 1 siswa'),
         findsOneWidget,
         reason: 'siswa yang sama dipindai dua kali tetap dihitung satu',
       );
@@ -244,12 +244,12 @@ void main() {
       );
     });
 
-    expect(find.text('Tercatat hadir: 0 siswa'), findsOneWidget);
+    expect(find.textContaining('Tercatat hadir: 0 siswa'), findsOneWidget);
     await advance(tester, 1900);
 
-    expect(find.text('Alfan'), findsWidgets);
+    expect(find.textContaining('Alfan'), findsWidgets);
     expect(find.text('Sudah tercatat hari ini • 08:33'), findsOneWidget);
-    expect(find.text('Tercatat hadir: 1 siswa'), findsOneWidget);
+    expect(find.textContaining('Tercatat hadir: 1 siswa'), findsOneWidget);
 
     await close(tester);
   });
@@ -266,13 +266,13 @@ void main() {
       await open(tester, (cls, image) async => queue[scans++]);
 
       await advance(tester, 1900);
-      expect(find.text('Tercatat hadir: 1 siswa'), findsOneWidget);
+      expect(find.textContaining('Tercatat hadir: 1 siswa'), findsOneWidget);
       await advance(tester, 2500);
-      expect(find.text('Tercatat hadir: 2 siswa'), findsOneWidget);
+      expect(find.textContaining('Tercatat hadir: 2 siswa'), findsOneWidget);
       await advance(tester, 2500);
       expect(scans, 3);
       expect(
-        find.text('Tercatat hadir: 2 siswa'),
+        find.textContaining('Tercatat hadir: 2 siswa'),
         findsOneWidget,
         reason: 'Alfan tidak dihitung dua kali',
       );
@@ -291,7 +291,7 @@ void main() {
     await advance(tester, 1900);
     await advance(tester, 2500);
 
-    expect(find.text('Tercatat hadir: 1 siswa'), findsOneWidget);
+    expect(find.textContaining('Tercatat hadir: 1 siswa'), findsOneWidget);
 
     await close(tester);
   });
@@ -316,7 +316,7 @@ void main() {
       await advance(tester, 1600);
 
       expect(scans, 2);
-      expect(find.text('Tercatat hadir: 1 siswa'), findsOneWidget);
+      expect(find.textContaining('Tercatat hadir: 1 siswa'), findsOneWidget);
 
       await close(tester);
     },
@@ -348,12 +348,12 @@ void main() {
     await advance(tester, 1900);
 
     expect(scans, 2);
-    expect(find.text('Tercatat hadir: 1 siswa'), findsOneWidget);
+    expect(find.textContaining('Tercatat hadir: 1 siswa'), findsOneWidget);
 
     await close(tester);
   });
 
-  testWidgets('Input Manual tersedia dan tombol Hentikan Scan menutup kamera', (
+  testWidgets('Input Manual tersedia dan tombol Selesai menutup kamera', (
     tester,
   ) async {
     var manual = 0;
@@ -385,9 +385,9 @@ void main() {
       2,
       reason: 'kamera dibuka kembali setelah input manual ditutup',
     );
-    expect(find.text('Hentikan Scan'), findsOneWidget);
+    expect(find.text('Selesai'), findsOneWidget);
 
-    await tester.tap(find.text('Hentikan Scan'));
+    await tester.tap(find.text('Selesai'));
     await tester.pump();
     expect(camera.disposals, 2);
 
@@ -417,14 +417,10 @@ void main() {
     (tester) async {
       var scans = 0;
       final analyzer = FakeFaceAnalyzer();
-      await open(
-        tester,
-        (cls, image) async {
-          scans++;
-          return match(1, 'Ahmad Rizky');
-        },
-        analyzer: analyzer,
-      );
+      await open(tester, (cls, image) async {
+        scans++;
+        return match(1, 'Ahmad Rizky');
+      }, analyzer: analyzer);
 
       await advance(tester, 1900);
       expect(analyzer.analyzed, isNotEmpty);
