@@ -1,25 +1,27 @@
 # Alur kerja git
 
-Semua perubahan dikerjakan di branch feature/fanani. Jangan commit langsung ke develop atau main.
+Setiap orang bekerja di branch fiturnya sendiri, formatnya `feature/<nama>`. Jangan commit langsung ke `develop` atau `main`, dan jangan push ke branch milik orang lain.
 
 Per tugas:
-1. git checkout feature/fanani lalu git pull --rebase origin feature/fanani.
-2. Kerjakan satu unit perubahan yang utuh.
-3. Verifikasi sebelum commit: lint, test, atau jalankan aplikasinya sesuai jenis perubahan.
-4. Commit dengan format tipe(scope): ringkasan - tipe: feat, fix, test, docs, chore, refactor. Huruf kecil, maksimal 72 karakter.
-5. git push origin feature/fanani.
-6. Merge ke develop setelah verifikasi lolos:
-     git checkout develop
-     git pull --ff-only origin develop
-     git merge --no-ff feature/fanani
-     git push origin develop
-     git checkout feature/fanani
+1. Cek posisi branch: `git branch --show-current`. Kalau belum di branch sendiri, `git checkout feature/<nama>`.
+2. Sinkronkan dengan develop: `git pull --rebase origin develop`.
+3. Kerjakan satu unit perubahan yang utuh.
+4. Verifikasi sebelum commit: lint, test, atau jalankan aplikasinya sesuai jenis perubahan.
+5. Commit dengan format `tipe(scope): ringkasan` — tipe: feat, fix, test, docs, chore, refactor. Huruf kecil, maksimal 72 karakter.
+6. Push ke branch sendiri: `git push origin HEAD`.
+7. Merge ke develop setelah verifikasi lolos:
+   - `git checkout develop`
+   - `git pull --ff-only origin develop`
+   - `git merge --no-ff feature/<nama>`
+   - `git push origin develop`
+   - `git checkout feature/<nama>`
 
 Aturan:
 - Satu tugas satu commit yang jelas; jangan mencampur beberapa perubahan sekaligus.
-- Konflik diselesaikan di branch kerja, bukan di develop.
+- Konflik diselesaikan di branch sendiri, bukan di develop.
+- Jangan push, rebase, atau menghapus branch milik orang lain.
 - develop dan main tidak boleh force-push atau rebase.
-- Jangan commit file rahasia, file lokal, atau hasil build.
+- Jangan commit file kredensial, konfigurasi lokal, atau hasil build.
 - Jangan jalankan reset --hard, clean -fd, atau force-push tanpa konfirmasi.
 - Setelah merge, laporkan hash commit, branch tujuan, dan hasil verifikasi.
 
