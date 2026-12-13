@@ -123,6 +123,43 @@ void main() {
       expect(errors, isEmpty);
     },
   );
+
+  testWidgets('export button offers three recap choices', (tester) async {
+    await _prepare(tester);
+    final repository = FakeGuruRepository();
+    _setAttendanceTrend(repository);
+    await _openRecap(tester, repository);
+
+    await tester.tap(find.text('Unduh Rekap Excel'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Rekap kehadiran'), findsOneWidget);
+    expect(find.text('Rekap akurasi'), findsOneWidget);
+    expect(find.text('Keduanya'), findsOneWidget);
+    expect(find.textContaining('Status absensi tanggal'), findsOneWidget);
+    expect(
+      find.textContaining('Log semua percobaan pindai'),
+      findsOneWidget,
+    );
+    expect(errors, isEmpty);
+  });
+
+  for (final part in AttendanceRecapPart.values) {
+    testWidgets('export sheet requests the ${part.wire} recap', (tester) async {
+      await _prepare(tester);
+      final repository = FakeGuruRepository();
+      _setAttendanceTrend(repository);
+      await _openRecap(tester, repository);
+
+      await tester.tap(find.text('Unduh Rekap Excel'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(ValueKey('recap-export-${part.wire}')));
+      await tester.pump(const Duration(seconds: 1));
+
+      expect(repository.recapRequests, [part]);
+      expect(errors, isEmpty);
+    });
+  }
 }
 
 void _setAttendanceTrend(FakeGuruRepository repository) {

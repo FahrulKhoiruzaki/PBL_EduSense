@@ -463,6 +463,30 @@ String? _positionProblem(FaceBox box, bool mirrored, FaceGuideTarget target) {
   return null;
 }
 
+/// Masalah kualitas crop wajah beserta status yang cocok untuk overlay.
+///
+/// Dipakai bersama oleh analyzer (petunjuk di layar) dan embedder (menolak
+/// embedding), sehingga foto yang diterima/ditolak di layar sama dengan yang
+/// diterima/ditolak model. `null` berarti lolos semua gerbang.
+(FaceStatus, String)? faceQualityProblem(FaceMetrics? metrics) {
+  if (metrics == null) {
+    return (FaceStatus.badCrop, 'Wajah belum terbaca jelas');
+  }
+  if (metrics.brightness < faceGuideMinBrightness) {
+    return (FaceStatus.dark, 'Cari cahaya yang lebih terang');
+  }
+  if (metrics.brightness > faceGuideMaxBrightness) {
+    return (FaceStatus.bright, 'Kurangi cahaya langsung ke wajah');
+  }
+  if (metrics.contrast < faceGuideMinContrast) {
+    return (FaceStatus.lowContrast, 'Cari latar belakang yang lebih kontras');
+  }
+  if (metrics.sharpness < faceGuideMinSharpness) {
+    return (FaceStatus.blurry, 'Tahan posisi, gambar sedikit buram');
+  }
+  return null;
+}
+
 /// Validasi satu frame. Urutannya mengikuti `analyze_camera_frame` notebook:
 /// ukuran wajah, posisi, sudut, lalu kualitas foto.
 FaceObservation evaluateFrame({
@@ -552,59 +576,13 @@ FaceObservation evaluateFrame({
     );
   }
 
-  if (metrics == null) {
+  final quality = faceQualityProblem(metrics);
+  if (quality != null) {
     return _observation(
       target: target,
       mirrored: mirrored,
-      status: FaceStatus.badCrop,
-      instruction: 'Wajah belum terbaca jelas',
-      box: box,
-      pose: pose,
-      faceCount: faceCount,
-    );
-  }
-  if (metrics.brightness < faceGuideMinBrightness) {
-    return _observation(
-      target: target,
-      mirrored: mirrored,
-      status: FaceStatus.dark,
-      instruction: 'Cari cahaya yang lebih terang',
-      box: box,
-      pose: pose,
-      metrics: metrics,
-      faceCount: faceCount,
-    );
-  }
-  if (metrics.brightness > faceGuideMaxBrightness) {
-    return _observation(
-      target: target,
-      mirrored: mirrored,
-      status: FaceStatus.bright,
-      instruction: 'Kurangi cahaya langsung ke wajah',
-      box: box,
-      pose: pose,
-      metrics: metrics,
-      faceCount: faceCount,
-    );
-  }
-  if (metrics.contrast < faceGuideMinContrast) {
-    return _observation(
-      target: target,
-      mirrored: mirrored,
-      status: FaceStatus.lowContrast,
-      instruction: 'Cari latar belakang yang lebih kontras',
-      box: box,
-      pose: pose,
-      metrics: metrics,
-      faceCount: faceCount,
-    );
-  }
-  if (metrics.sharpness < faceGuideMinSharpness) {
-    return _observation(
-      target: target,
-      mirrored: mirrored,
-      status: FaceStatus.blurry,
-      instruction: 'Tahan posisi, gambar sedikit buram',
+      status: quality.$1,
+      instruction: quality.$2,
       box: box,
       pose: pose,
       metrics: metrics,
@@ -763,6 +741,148 @@ class CaptureGate {
       progress: 1,
       message: 'Foto tersimpan!',
       status: FaceGateState.captured,
+    );
+  }
+
+  static double _distance(FaceBox a, FaceBox b) {
+    return math.sqrt(
+      math.pow(a.centerX - b.centerX, 2) + math.pow(a.centerY - b.centerY, 2),
+    );
+  }
+}
+
+/// Frame stabil yang dibutuhkan tiap langkah tantangan gerakan absensi.
+const faceLivenessFramesPerStep = 2;
+
+/// Batas waktu menyelesaikan tantangan gerakan sebelum pindai dianggap gagal.
+const faceLivenessTimeout = Duration(seconds: 12);
+
+/// Urutan tantangan anti-spoofing untuk absensi: menoleh ke satu sisi, lalu
+/// kembali lurus. Foto/dokumen statis yang dihadapkan ke kamera tidak bisa
+/// menoleh, sehingga tidak lolos.
+///
+/// Ini liveness aktif sederhana, bukan anti-spoofing tingkat lanjut (kedipan,
+/// tekstur kulit, dan depth tidak diperiksa).
+List<FaceGuideTarget> livenessSteps({required bool turnLeft}) {
+  return [
+    turnLeft ? FaceGuideTarget.left : FaceGuideTarget.right,
+    FaceGuideTarget.center,
+  ];
+}
+
+/// Hasil satu pembaruan [LivenessChallenge].
+class LivenessUpdate {
+  const LivenessUpdate({
+    required this.passed,
+    required this.stepChanged,
+    required this.target,
+    required this.progress,
+    required this.message,
+  });
+
+  /// Seluruh langkah tantangan sudah selesai.
+  final bool passed;
+
+  /// Pembaruan ini menyelesaikan satu langkah; layar dapat menampilkan petunjuk
+  /// langkah berikutnya.
+  final bool stepChanged;
+
+  /// Gerakan yang diminta sekarang (langkah terakhir bila sudah lulus).
+  final FaceGuideTarget target;
+
+  final double progress;
+  final String message;
+}
+
+/// Tantangan gerakan berurutan: tiap langkah harus pas (sudut wajah sesuai
+/// target) dan stabil beberapa frame sebelum lanjut. Langkah pertama biasanya
+/// menoleh, langkah terakhir lurus ke kamera sehingga foto yang dikirim ke
+/// model adalah wajah tegak.
+///
+/// Kestabilan memakai toleransi gerak yang sama dengan [CaptureGate], jadi
+/// tantangan ini menggantikan gerbang kestabilan untuk absensi.
+class LivenessChallenge {
+  LivenessChallenge({
+    required List<FaceGuideTarget> steps,
+    this.framesPerStep = faceLivenessFramesPerStep,
+  }) : assert(steps.isNotEmpty),
+       _steps = List<FaceGuideTarget>.unmodifiable(steps);
+
+  final List<FaceGuideTarget> _steps;
+  final int framesPerStep;
+
+  int _index = 0;
+  int _count = 0;
+  FaceBox? _lastBox;
+
+  bool get passed => _index >= _steps.length;
+
+  FaceGuideTarget get target => _steps[math.min(_index, _steps.length - 1)];
+
+  double get progress =>
+      passed ? 1.0 : (_index + _count / framesPerStep) / _steps.length;
+
+  LivenessUpdate update(FaceObservation observation) {
+    if (passed) {
+      return LivenessUpdate(
+        passed: true,
+        stepChanged: false,
+        target: _steps.last,
+        progress: 1,
+        message: 'Verifikasi gerakan selesai.',
+      );
+    }
+
+    final idle = observation.instruction.isEmpty
+        ? target.hint
+        : observation.instruction;
+    if (!observation.ok || observation.box == null) {
+      _count = 0;
+      _lastBox = null;
+      return LivenessUpdate(
+        passed: false,
+        stepChanged: false,
+        target: target,
+        progress: progress,
+        message: idle,
+      );
+    }
+
+    final box = observation.box!;
+    final last = _lastBox;
+    _lastBox = box;
+    if (last != null && _distance(box, last) > faceGateStableTolerance) {
+      _count = 0;
+      return LivenessUpdate(
+        passed: false,
+        stepChanged: false,
+        target: target,
+        progress: progress,
+        message: 'Tahan posisi sebentar...',
+      );
+    }
+
+    _count++;
+    if (_count >= framesPerStep) {
+      _index++;
+      _count = 0;
+      _lastBox = null;
+      final done = passed;
+      return LivenessUpdate(
+        passed: done,
+        stepChanged: true,
+        target: target,
+        progress: progress,
+        message: done ? 'Verifikasi gerakan selesai.' : target.hint,
+      );
+    }
+
+    return LivenessUpdate(
+      passed: false,
+      stepChanged: false,
+      target: target,
+      progress: progress,
+      message: 'Tahan posisi... ($_count/$framesPerStep)',
     );
   }
 

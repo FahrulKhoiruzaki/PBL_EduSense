@@ -1,5 +1,9 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../../../core/formatters.dart';
 import '../../../core/network/api_exception.dart';
@@ -32,6 +36,7 @@ class _AttendanceRecapScreenState extends ConsumerState<AttendanceRecapScreen> {
   var _period = _RecapPeriod.harian;
   var _filter = 'all';
   var _query = '';
+  var _exporting = false;
   late DateTime _date;
   late DateTime _appliedDate;
 
@@ -62,6 +67,55 @@ class _AttendanceRecapScreenState extends ConsumerState<AttendanceRecapScreen> {
   void _applyFilter() {
     setState(() => _appliedDate = _date);
   }
+
+  Future<void> _chooseRecap(String classCode) async {
+    final part = await showAppSheet<AttendanceRecapPart>(
+      context,
+      builder: (_) => _RecapExportSheet(date: _appliedDate),
+    );
+    if (part == null || !mounted) return;
+    await _downloadRecap(classCode, part);
+  }
+
+  Future<void> _downloadRecap(
+    String classCode,
+    AttendanceRecapPart part,
+  ) async {
+    setState(() => _exporting = true);
+    try {
+      final bytes = await ref
+          .read(guruRepositoryProvider)
+          .downloadAttendanceRecap(
+            classCode,
+            date: _appliedDate,
+            part: part,
+          );
+      final tempDir = await getTemporaryDirectory();
+      final file = File(
+        '${tempDir.path}${Platform.pathSeparator}'
+        'rekap_${part.wire}_${classCode}_${isoDate(_appliedDate)}.xlsx',
+      );
+      await file.writeAsBytes(bytes);
+      await Share.shareXFiles([XFile(file.path)], text: _shareText(part, classCode));
+    } on ApiException catch (e) {
+      if (mounted) AppToast.show(e.message);
+    } catch (_) {
+      if (mounted) AppToast.show('Gagal mengunduh rekap.');
+    } finally {
+      if (mounted) setState(() => _exporting = false);
+    }
+  }
+
+  String _shareText(AttendanceRecapPart part, String classCode) =>
+      switch (part) {
+        AttendanceRecapPart.absensi =>
+          'Rekap absensi kelas $classCode ${formatDate(_appliedDate)}',
+        AttendanceRecapPart.akurasi =>
+          'Log pemindaian wajah kelas $classCode (semua sesi uji)',
+        AttendanceRecapPart.lengkap =>
+          'Rekap absensi dan log pemindaian kelas $classCode '
+              '(${formatDate(_appliedDate)})',
+      };
 
   @override
   Widget build(BuildContext context) {
@@ -113,6 +167,16 @@ class _AttendanceRecapScreenState extends ConsumerState<AttendanceRecapScreen> {
               },
               onDateTap: _pickDate,
               onApply: _applyFilter,
+            ),
+            const SizedBox(height: 12),
+            CustomButton(
+              label: _exporting ? 'Menyiapkan...' : 'Unduh Rekap Excel',
+              icon: Icons.download_rounded,
+              expanded: true,
+              variant: ButtonVariant.outline,
+              onPressed: _exporting || classes.isEmpty
+                  ? null
+                  : () => _chooseRecap(classCode),
             ),
             const SizedBox(height: 16),
             if (_period == _RecapPeriod.harian && isToday)
@@ -250,6 +314,110 @@ class _StudentHistorySheet extends StatelessWidget {
 
 bool _sameDay(DateTime a, DateTime b) =>
     a.year == b.year && a.month == b.month && a.day == b.day;
+
+class _RecapExportSheet extends StatelessWidget {
+  const _RecapExportSheet({required this.date});
+
+  final DateTime date;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Row(
+        children: [
+          Expanded(child: Text('Unduh Rekap Excel', style: context.styleH2)),
+          IconButton(
+            tooltip: 'Tutup',
+            onPressed: () => Navigator.of(context).pop(),
+            icon: const Icon(Icons.close_rounded),
+          ),
+        ],
+      ),
+      Text('Pilih isi berkas yang ingin diunduh.', style: context.styleCaption),
+      const SizedBox(height: 14),
+      _RecapExportOption(
+        part: AttendanceRecapPart.absensi,
+        icon: Icons.fact_check_rounded,
+        title: 'Rekap kehadiran',
+        subtitle: 'Status absensi tanggal ${formatDate(date)} saja.',
+      ),
+      const SizedBox(height: 10),
+      _RecapExportOption(
+        part: AttendanceRecapPart.akurasi,
+        icon: Icons.insights_rounded,
+        title: 'Rekap akurasi',
+        subtitle: 'Log semua percobaan pindai kelas ini, tidak terikat tanggal.',
+      ),
+      const SizedBox(height: 10),
+      _RecapExportOption(
+        part: AttendanceRecapPart.lengkap,
+        icon: Icons.merge_type_rounded,
+        title: 'Keduanya',
+        subtitle: 'Kehadiran dan log pemindaian dalam satu berkas.',
+      ),
+    ],
+  );
+}
+
+class _RecapExportOption extends StatelessWidget {
+  const _RecapExportOption({
+    required this.part,
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+  });
+
+  final AttendanceRecapPart part;
+  final IconData icon;
+  final String title;
+  final String subtitle;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return InkWell(
+      key: ValueKey('recap-export-${part.wire}'),
+      borderRadius: BorderRadius.circular(16),
+      onTap: () => Navigator.of(context).pop(part),
+      child: Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: colors.su,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: colors.si),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: colors.accent.withAlpha(45),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(icon, color: colors.accent, size: 21),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title, style: context.styleBold),
+                  const SizedBox(height: 2),
+                  Text(subtitle, style: context.styleCaption),
+                ],
+              ),
+            ),
+            const SizedBox(width: 6),
+            Icon(Icons.chevron_right_rounded, color: colors.st, size: 19),
+          ],
+        ),
+      ),
+    );
+  }
+}
 
 class _RecapHeader extends StatelessWidget {
   const _RecapHeader({

@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:camera/camera.dart';
 import 'package:edu_sense/core/camera.dart';
 import 'package:edu_sense/core/ml/face_analyzer.dart';
+import 'package:edu_sense/core/ml/face_guide.dart';
 import 'package:edu_sense/core/network/api_exception.dart';
 import 'package:edu_sense/features/guru/providers/face_scan_provider.dart';
 import 'package:edu_sense/features/guru/screens/face_recognition_screen.dart';
@@ -67,6 +68,8 @@ void main() {
     _FakeCamera? suppliedCamera,
     bool startAtPermission = false,
     FaceAnalyzer? analyzer,
+    bool enableLiveness = false,
+    FaceGuideTarget? livenessTurn,
   }) async {
     tester.view.physicalSize = const Size(800, 2400);
     tester.view.devicePixelRatio = 1;
@@ -85,6 +88,8 @@ void main() {
           FaceRecognitionScreen(
             startAtPermission: startAtPermission,
             onManualInput: onManual,
+            enableLiveness: enableLiveness,
+            livenessTurn: livenessTurn,
           ),
         ),
       ),
@@ -413,7 +418,7 @@ void main() {
   );
 
   testWidgets(
-    'panduan absensi menunggu dua frame stabil sebelum mengirim foto',
+    'absensi tanpa tantangan gerakan mengirim foto pada frame pertama yang pas',
     (tester) async {
       var scans = 0;
       final analyzer = FakeFaceAnalyzer();
@@ -423,15 +428,153 @@ void main() {
       }, analyzer: analyzer);
 
       await advance(tester, 1900);
-      expect(analyzer.analyzed, isNotEmpty);
-      // Gerbang capture butuh frame stabil kedua: jeda poll 0,65 dtk.
-      await advance(tester, 700);
+      // Tidak menunggu frame stabil kedua: satu frame bagus langsung dikirim.
+      await advance(tester, 400);
+
+      expect(analyzer.analyzed, hasLength(1));
       expect(scans, 1);
       expect(find.byIcon(Icons.check_circle), findsOneWidget);
       expect(
         analyzer.analyzed.every((target) => target.name == 'center'),
         isTrue,
       );
+
+      await close(tester);
+    },
+  );
+
+  testWidgets(
+    'wajah belum pas di panduan tidak dikirim, lalu pindai diulang otomatis',
+    (tester) async {
+      var scans = 0;
+      final analyzer = FakeFaceAnalyzer(
+        // Wajah selalu terlalu kecil: panduan belum lolos.
+        onFrame: (jpeg, target) => FrameAnalysis(
+          observation: evaluateFrame(
+            target: target,
+            mirrored: true,
+            limits: PoseLimits.attendance,
+            box: const FaceBox(
+              left: 0.42,
+              top: 0.42,
+              width: 0.10,
+              height: 0.12,
+            ),
+            pose: const FacePose(yaw: 0, pitch: 0, rollDeg: 0),
+            metrics: const FaceMetrics(
+              brightness: 128,
+              contrast: 40,
+              sharpness: 30,
+            ),
+            faceCount: 1,
+          ),
+          sourceAspect: 0.75,
+        ),
+      );
+      await open(tester, (cls, image) async {
+        scans++;
+        return match(1, 'Ahmad Rizky');
+      }, analyzer: analyzer);
+
+      await advance(tester, 1900);
+      await advance(tester, 400);
+
+      expect(scans, 0, reason: 'frame di luar panduan tidak dikirim ke server');
+      expect(find.text('Mendekat ke kamera'), findsOneWidget);
+
+      // Pindai diulang sendiri setelah penanda singkat.
+      await advance(tester, 1600);
+      expect(analyzer.analyzed.length, greaterThan(1));
+      expect(find.textContaining('Tercatat hadir: 0 siswa'), findsOneWidget);
+
+      await close(tester);
+    },
+  );
+
+  testWidgets(
+    'liveness: menoleh lalu kembali lurus sebelum foto dikirim ke server',
+    (tester) async {
+      var scans = 0;
+      final analyzer = FakeFaceAnalyzer();
+      await open(
+        tester,
+        (cls, image) async {
+          scans++;
+          return match(1, 'Ahmad Rizky');
+        },
+        analyzer: analyzer,
+        enableLiveness: true,
+        livenessTurn: FaceGuideTarget.left,
+      );
+
+      await advance(tester, 1900);
+      // Menoleh (2 frame) lalu lurus (2 frame), jeda poll 0,65 dtk.
+      await advance(tester, 2100);
+
+      expect(scans, 1, reason: 'foto dikirim setelah tantangan gerakan selesai');
+      expect(
+        analyzer.analyzed.take(4),
+        [
+          FaceGuideTarget.left,
+          FaceGuideTarget.left,
+          FaceGuideTarget.center,
+          FaceGuideTarget.center,
+        ],
+      );
+      expect(find.byIcon(Icons.check_circle), findsOneWidget);
+
+      await close(tester);
+    },
+  );
+
+  testWidgets(
+    'liveness: gerakan gagal menolak pindai tanpa mengirim foto ke server',
+    (tester) async {
+      var scans = 0;
+      final analyzer = FakeFaceAnalyzer(
+        // Wajah selalu lurus, jadi tantangan "menoleh" tidak pernah terpenuhi.
+        onFrame: (jpeg, target) => FrameAnalysis(
+          observation: evaluateFrame(
+            target: target,
+            mirrored: true,
+            limits: PoseLimits.attendance,
+            box: const FaceBox(
+              left: 0.35,
+              top: 0.30,
+              width: 0.30,
+              height: 0.40,
+            ),
+            pose: const FacePose(yaw: 0, pitch: 0, rollDeg: 0),
+            metrics: const FaceMetrics(
+              brightness: 128,
+              contrast: 40,
+              sharpness: 30,
+            ),
+            faceCount: 1,
+          ),
+          sourceAspect: 0.75,
+        ),
+      );
+      await open(
+        tester,
+        (cls, image) async {
+          scans++;
+          return match(1, 'Ahmad Rizky');
+        },
+        analyzer: analyzer,
+        enableLiveness: true,
+        livenessTurn: FaceGuideTarget.left,
+      );
+
+      await advance(tester, 1900);
+      await advance(tester, 12000);
+
+      expect(scans, 0, reason: 'gambar statis tidak boleh dikirim ke server');
+      expect(
+        find.text('Gerakan verifikasi gagal, coba lagi'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Tercatat hadir: 0 siswa'), findsOneWidget);
 
       await close(tester);
     },

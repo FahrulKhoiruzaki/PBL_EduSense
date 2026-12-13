@@ -1,4 +1,6 @@
+import csv
 from datetime import date, datetime, time
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -471,3 +473,92 @@ def test_same_face_cannot_be_enrolled_for_two_students_via_device_embedding(clie
 def test_photo_upload_path_still_works_alongside_device_embeddings(client, db, auth, school):
     assert enroll(client, auth, school, school["ahmad"], image(1)).status_code == 201
     assert scan(client, auth, image(1)).json()["hasil"] == "cocok"
+
+
+# --- Log pemindaian untuk uji akurasi lapangan -------------------------------------------------
+from app.services.scan_log_service import LOG_FILENAME  # noqa: E402
+
+
+def read_scan_log(settings) -> list[dict[str, str]]:
+    path = Path(settings.media_dir) / LOG_FILENAME
+    if not path.exists():
+        return []
+    with path.open(newline="", encoding="utf-8") as file:
+        return list(csv.DictReader(file))
+
+
+def scan_labeled(client, auth, data, uji, guru="andi@contoh.id", kode="5A"):
+    return client.post(
+        f"{API}/{kode}/attendance/face",
+        files=upload(data),
+        data={"uji": uji},
+        headers=auth(guru),
+    )
+
+
+def test_a_successful_scan_writes_one_log_row_for_the_pilot(client, auth, school, settings):
+    enroll(client, auth, school, school["ahmad"], image(1))
+
+    scan(client, auth, image(1))
+
+    (row,) = read_scan_log(settings)
+    assert row["waktu"] == "2026-10-08T07:41:05+07:00"
+    assert (row["hasil"], row["nama"], row["kelas"]) == ("cocok", "Ahmad Rizky", "5A")
+    assert (row["skor"], row["sumber"]) == ("1.0000", "foto")
+    assert row["uji"] == ""
+
+
+def test_an_unrecognised_scan_is_logged_without_a_name_or_score(client, auth, school, settings):
+    scan(client, auth, image(99))
+
+    (row,) = read_scan_log(settings)
+    assert row["hasil"] == "tidak_dikenali"
+    assert row["nama"] == "" and row["skor"] == ""
+
+
+def test_a_rejected_scan_logs_the_best_similarity_for_threshold_calibration(
+    client, auth, school, settings
+):
+    enroll(client, auth, school, school["ahmad"], image(1))
+
+    body = scan_labeled(client, auth, image(99), "impostor").json()
+
+    (row,) = read_scan_log(settings)
+    assert row["hasil"] == "tidak_dikenali"
+    # Skor mentah ikut dicatat walau ditolak, tetapi tidak dikirim ke aplikasi.
+    assert row["skor"] != ""
+    assert body["Kecocokan"] is None
+
+
+def test_the_uji_label_from_the_tester_is_persisted(client, auth, school, settings):
+    enroll(client, auth, school, school["ahmad"], image(1))
+
+    scan_labeled(client, auth, image(1), "Ahmad Rizky")
+    scan_labeled(client, auth, image(99), "impostor")
+
+    first, second = read_scan_log(settings)
+    assert (first["hasil"], first["uji"]) == ("cocok", "Ahmad Rizky")
+    assert (second["hasil"], second["uji"]) == ("tidak_dikenali", "impostor")
+
+
+def test_a_device_embedding_scan_is_logged_with_its_source(client, auth, school, settings):
+    vector = device_vector(1)
+    enroll_device(client, auth, school["ahmad"], vector)
+
+    scan_device(client, auth, vector)
+
+    (row,) = read_scan_log(settings)
+    assert (row["hasil"], row["sumber"], row["nama"]) == ("cocok", "embedding", "Ahmad Rizky")
+
+
+def test_a_log_write_failure_never_breaks_attendance(client, auth, school, settings, tmp_path):
+    enroll(client, auth, school, school["ahmad"], image(1))
+    # media_dir menunjuk berkas, bukan folder: penulisan log gagal.
+    blocker = tmp_path / "bukan-folder"
+    blocker.write_text("x")
+    settings.media_dir = str(blocker)
+
+    response = scan(client, auth, image(1))
+
+    assert response.status_code == 200
+    assert response.json()["hasil"] == "cocok"

@@ -1,6 +1,7 @@
 import io
 from datetime import date, datetime
 from decimal import Decimal
+from typing import Literal
 
 from fastapi import APIRouter, Depends, File, Form, Query, Response, UploadFile
 from fastapi.responses import StreamingResponse
@@ -8,7 +9,7 @@ from openpyxl import Workbook, load_workbook
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_guru, get_now
+from app.api.deps import get_current_guru, get_now, get_settings_dep
 from app.api.guru_access import (
     accessible_classes,
     get_class,
@@ -20,10 +21,28 @@ from app.api.guru_access import (
     taught_subject_ids,
 )
 from app.api.routers.notifications import notification_router
+from app.core.config import Settings
 from app.core.database import get_db
 from app.core.errors import AppError, not_found
-from app.models import Guru, KomponenPenilaian, MataPelajaran, Nilai, PeriodeAkademik, Siswa
-from app.models.base import UserRole
+from app.models import (
+    Absensi,
+    Guru,
+    KomponenPenilaian,
+    MataPelajaran,
+    Nilai,
+    PeriodeAkademik,
+    Siswa,
+)
+from app.models.base import MetodeInput, UserRole
+from app.schemas.academic import (
+    KlasifikasiRingkasanOut,
+    MapelKelasOut,
+    PeriodeOut,
+    RaporKelasOut,
+    RaporOut,
+    RekapOut,
+    RiwayatKelasOut,
+)
 from app.schemas.guru import (
     AbsensiManualIn,
     AktivitasOut,
@@ -34,15 +53,6 @@ from app.schemas.guru import (
     NilaiCreatedOut,
     NilaiIn,
 )
-from app.schemas.academic import (
-    KlasifikasiRingkasanOut,
-    MapelKelasOut,
-    PeriodeOut,
-    RaporKelasOut,
-    RaporOut,
-    RekapOut,
-    RiwayatKelasOut,
-)
 from app.schemas.parent import RiwayatItemOut
 from app.services import (
     attendance_service,
@@ -51,7 +61,10 @@ from app.services import (
     notification_service,
     parent_service,
     periods,
+    scan_eval,
+    scan_log_service,
 )
+from app.services.stats import STATUS_LABEL
 
 router = APIRouter(prefix="/guru", tags=["guru"])
 router.include_router(notification_router(UserRole.GURU))
@@ -340,6 +353,134 @@ def download_grade_template(
     buffer.seek(0)
 
     filename = f"template_nilai_{kode}.xlsx"
+    return StreamingResponse(
+        buffer,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f"attachment; filename={filename}"},
+    )
+
+
+RECAP_FILENAME = {
+    "absensi": "rekap_absensi",
+    "akurasi": "rekap_akurasi",
+    "lengkap": "rekap_lengkap",
+}
+
+
+def _recap_sheet(wb: Workbook, title: str):
+    """Lembar pertama memakai sheet aktif bawaan, lembar berikutnya ditambahkan."""
+    active = wb.active
+    if len(wb.worksheets) == 1 and active.max_row == 1 and active.max_column == 1:
+        active.title = title
+        return active
+    return wb.create_sheet(title)
+
+
+def _attendance_rows(db: Session, kelas, day: date) -> dict:
+    ids = [s.id for s in kelas.siswa]
+    if not ids:
+        return {}
+    return {
+        siswa_id: (status, waktu, metode, catatan)
+        for siswa_id, status, waktu, metode, catatan in db.execute(
+            select(
+                Absensi.siswa_id,
+                Absensi.status,
+                Absensi.waktu,
+                Absensi.metode_input,
+                Absensi.catatan,
+            ).where(Absensi.siswa_id.in_(ids), Absensi.tanggal == day)
+        )
+    }
+
+
+def _write_attendance_sheet(ws, kelas, rows: dict) -> None:
+    ws.append(["NIS", "Nama", "Status", "Waktu", "Metode", "Catatan"])
+    for siswa in sorted(kelas.siswa, key=lambda s: s.nama):
+        status, waktu, metode, catatan = rows.get(siswa.id, (None, None, None, None))
+        ws.append(
+            [
+                siswa.nis or "",
+                siswa.nama,
+                STATUS_LABEL[status] if status else "Belum diabsen",
+                f"{waktu:%H:%M}" if waktu else "",
+                "Wajah" if metode is MetodeInput.FACE_RECOGNITION else "Manual" if metode else "",
+                catatan or "",
+            ]
+        )
+
+
+def _write_scan_log_sheet(ws, entries: list[dict[str, str]]) -> None:
+    """Satu baris per percobaan pindai, termasuk yang gagal dan yang belum berlabel."""
+    ws.append(["Tanggal", "Waktu", "Hasil", "Nama", "Skor", "Sumber", "Label Uji"])
+    for row in entries:
+        stamp = row.get("waktu", "").strip()
+        date_text = time_text = ""
+        if stamp:
+            try:
+                parsed = datetime.fromisoformat(stamp)
+            except ValueError:
+                date_text = stamp
+            else:
+                date_text = parsed.date().isoformat()
+                time_text = f"{parsed:%H:%M:%S}"
+
+        skor_text = row.get("skor", "").strip()
+        try:
+            skor: float | str | None = float(skor_text) if skor_text else None
+        except ValueError:
+            skor = skor_text
+
+        ws.append(
+            [
+                date_text,
+                time_text,
+                row.get("hasil", "").strip(),
+                row.get("nama", "").strip(),
+                skor,
+                row.get("sumber", "").strip(),
+                row.get("uji", "").strip(),
+            ]
+        )
+
+
+@router.get("/classes/{kode}/attendance/recap-excel")
+def download_attendance_recap(
+    kode: str,
+    tanggal: date | None = Query(default=None),
+    bagian: Literal["absensi", "akurasi", "lengkap"] = Query(default="absensi"),
+    guru: Guru = Depends(get_current_guru),
+    db: Session = Depends(get_db),
+    now: datetime = Depends(get_now),
+    settings: Settings = Depends(get_settings_dep),
+):
+    """Mengunduh rekap absensi kelas dalam format Excel.
+
+    `bagian` menentukan isi berkas: `absensi` (bawaan, satu tanggal), `akurasi` (log semua
+    pemindaian kelas ini), atau `lengkap` (keduanya). Lembar akurasi hanya memuat baris log
+    mentah; metrik TP/TN/FP/FN dihitung terpisah lewat `scripts/scan_metrics.py`. Semua siswa
+    kelas ikut tercantum agar guru bisa melihat yang belum diabsen. Tanpa parameter
+    `tanggal`, rekap memakai tanggal hari ini menurut zona waktu sekolah.
+    """
+    kelas = get_class(db, kode)
+    require_read(db, guru, kelas)
+    day = tanggal or now.date()
+
+    wb = Workbook()
+    if bagian in {"absensi", "lengkap"}:
+        ws = _recap_sheet(wb, "Rekap Absensi")
+        _write_attendance_sheet(ws, kelas, _attendance_rows(db, kelas, day))
+
+    if bagian in {"akurasi", "lengkap"}:
+        path = scan_log_service.log_path(settings)
+        entries = scan_eval.rows_for_class(scan_eval.read_log(path), kode)
+        _write_scan_log_sheet(_recap_sheet(wb, "Log Pemindaian"), entries)
+
+    buffer = io.BytesIO()
+    wb.save(buffer)
+    buffer.seek(0)
+
+    filename = f"{RECAP_FILENAME[bagian]}_{kode}_{day.isoformat()}.xlsx"
     return StreamingResponse(
         buffer,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

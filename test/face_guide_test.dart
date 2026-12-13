@@ -448,6 +448,160 @@ void main() {
     });
   });
 
+  group('faceQualityProblem', () {
+    test('metrik kosong dianggap crop belum terbaca', () {
+      expect(faceQualityProblem(null)?.$1, FaceStatus.badCrop);
+    });
+
+    test('gerbang kecerahan, kontras, dan ketajaman sama dengan overlay', () {
+      expect(
+        faceQualityProblem(
+          const FaceMetrics(brightness: 39, contrast: 40, sharpness: 60),
+        )?.$1,
+        FaceStatus.dark,
+      );
+      expect(
+        faceQualityProblem(
+          const FaceMetrics(brightness: 216, contrast: 40, sharpness: 60),
+        )?.$1,
+        FaceStatus.bright,
+      );
+      expect(
+        faceQualityProblem(
+          const FaceMetrics(brightness: 120, contrast: 17, sharpness: 60),
+        )?.$1,
+        FaceStatus.lowContrast,
+      );
+      expect(
+        faceQualityProblem(
+          const FaceMetrics(brightness: 120, contrast: 40, sharpness: 14),
+        )?.$1,
+        FaceStatus.blurry,
+      );
+      expect(
+        faceQualityProblem(
+          const FaceMetrics(brightness: 120, contrast: 40, sharpness: 60),
+        ),
+        isNull,
+      );
+    });
+  });
+
+  group('LivenessChallenge', () {
+    const box = FaceBox(left: 0.35, top: 0.35, width: 0.3, height: 0.4);
+    const moved = FaceBox(left: 0.5, top: 0.35, width: 0.3, height: 0.4);
+
+    FaceObservation lookAt(FaceGuideTarget target, {FaceBox? at}) {
+      final (yaw, pitch) = switch (target) {
+        FaceGuideTarget.center => (0.0, 0.0),
+        FaceGuideTarget.left => (0.2, 0.0),
+        FaceGuideTarget.right => (-0.2, 0.0),
+        FaceGuideTarget.down => (0.0, 0.18),
+        FaceGuideTarget.up => (0.0, -0.18),
+      };
+      return _good(
+        target: target,
+        box: at ?? box,
+        pose: FacePose(yaw: yaw, pitch: pitch, rollDeg: 0),
+        limits: PoseLimits.attendance,
+      );
+    }
+
+    test('urutan tantangan: menoleh ke sisi terpilih lalu kembali lurus', () {
+      expect(livenessSteps(turnLeft: true), [
+        FaceGuideTarget.left,
+        FaceGuideTarget.center,
+      ]);
+      expect(livenessSteps(turnLeft: false), [
+        FaceGuideTarget.right,
+        FaceGuideTarget.center,
+      ]);
+    });
+
+    test('dua frame stabil per langkah menyelesaikan tantangan', () {
+      final challenge = LivenessChallenge(
+        steps: livenessSteps(turnLeft: true),
+      );
+
+      final first = challenge.update(lookAt(FaceGuideTarget.left));
+      expect(first.passed, isFalse);
+      expect(first.stepChanged, isFalse);
+      expect(first.progress, closeTo(0.25, 1e-9));
+      expect(first.target, FaceGuideTarget.left);
+
+      final second = challenge.update(lookAt(FaceGuideTarget.left));
+      expect(second.stepChanged, isTrue);
+      expect(second.passed, isFalse);
+      expect(second.target, FaceGuideTarget.center);
+      expect(second.message, FaceGuideTarget.center.hint);
+
+      expect(challenge.update(lookAt(FaceGuideTarget.center)).passed, isFalse);
+      final done = challenge.update(lookAt(FaceGuideTarget.center));
+      expect(done.passed, isTrue);
+      expect(done.stepChanged, isTrue);
+      expect(done.progress, 1);
+      expect(challenge.passed, isTrue);
+      expect(challenge.update(lookAt(FaceGuideTarget.center)).passed, isTrue);
+    });
+
+    test('gerakan wajah mereset hitungan kestabilan', () {
+      final challenge = LivenessChallenge(
+        steps: livenessSteps(turnLeft: true),
+      );
+      challenge.update(lookAt(FaceGuideTarget.left));
+
+      final shifted = challenge.update(
+        lookAt(FaceGuideTarget.left, at: moved),
+      );
+      expect(shifted.stepChanged, isFalse);
+      expect(shifted.message, contains('Tahan posisi'));
+      expect(shifted.progress, closeTo(0, 1e-9));
+
+      // Butuh dua frame stabil lagi setelah bergerak.
+      expect(
+        challenge.update(lookAt(FaceGuideTarget.left, at: moved)).passed,
+        isFalse,
+      );
+      final second = challenge.update(
+        lookAt(FaceGuideTarget.left, at: moved),
+      );
+      expect(second.stepChanged, isTrue);
+      expect(second.target, FaceGuideTarget.center);
+    });
+
+    test('frame yang belum pas sudutnya tidak dihitung', () {
+      final challenge = LivenessChallenge(
+        steps: livenessSteps(turnLeft: true),
+      );
+
+      final idle = challenge.update(
+        _good(
+          target: FaceGuideTarget.left,
+          box: box,
+          pose: const FacePose(yaw: 0, pitch: 0, rollDeg: 0),
+          limits: PoseLimits.attendance,
+        ),
+      );
+      expect(idle.passed, isFalse);
+      expect(idle.stepChanged, isFalse);
+      expect(idle.progress, closeTo(0, 1e-9));
+      expect(idle.message, isNotEmpty);
+    });
+
+    test('wajah hilang mereset tantangan', () {
+      final challenge = LivenessChallenge(
+        steps: livenessSteps(turnLeft: true),
+      );
+      challenge.update(lookAt(FaceGuideTarget.left));
+
+      final none = challenge.update(
+        evaluateFrame(target: FaceGuideTarget.left, mirrored: false),
+      );
+      expect(none.passed, isFalse);
+      expect(none.message, FaceGuideTarget.left.hint);
+    });
+  });
+
   group('CaptureGate', () {
     const box = FaceBox(left: 0.35, top: 0.35, width: 0.3, height: 0.4);
     const moved = FaceBox(left: 0.5, top: 0.35, width: 0.3, height: 0.4);
