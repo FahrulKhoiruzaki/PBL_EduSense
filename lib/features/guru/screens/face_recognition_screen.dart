@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
@@ -21,7 +22,7 @@ import '../widgets/face_guide_overlay.dart';
 enum _Phase { permission, starting, ready, scanning, error }
 
 /// Hasil pindai terakhir yang ditandai langsung di layar kamera (tanpa kartu hasil).
-enum _Mark { none, matched, duplicate, unknown, otherClass }
+enum _Mark { none, matched, duplicate, unknown, otherClass, liveness }
 
 const _markGreen = Color(0xFF22C55E);
 const _markAmber = Color(0xFFF59E0B);
@@ -32,10 +33,24 @@ class FaceRecognitionScreen extends ConsumerStatefulWidget {
     super.key,
     required this.startAtPermission,
     this.onManualInput,
+    this.enableLiveness = false,
+    this.livenessTurn,
   });
 
   final bool startAtPermission;
   final Future<void> Function()? onManualInput;
+
+  /// Tantangan gerakan (menoleh lalu lurus) sebelum foto dikirim. Menolak
+  /// foto/dokumen statis yang dihadapkan ke kamera.
+  ///
+  /// Default mati untuk absensi: cukup wajah pas di panduan lalu foto dikirim.
+  /// Validasi lima pose tetap dilakukan saat registrasi wajah di portal wali
+  /// kelas. Nyalakan bila layar ini perlu pemeriksaan gerakan tambahan.
+  final bool enableLiveness;
+
+  /// Arah tolehan yang dipakai (untuk tes yang butuh hasil pasti). Bila null,
+  /// arah dipilih acak tiap pindai.
+  final FaceGuideTarget? livenessTurn;
 
   @override
   ConsumerState<FaceRecognitionScreen> createState() =>
@@ -86,7 +101,13 @@ class _FaceRecognitionScreenState extends ConsumerState<FaceRecognitionScreen>
   String? _guideMessage;
 
   static const _guidePollInterval = Duration(milliseconds: 650);
+
+  /// Jeda pemeriksaan yang lebih rapat untuk absensi tanpa tantangan gerakan,
+  /// supaya foto terkirim secepat wajah pas di panduan.
+  static const _quickPollInterval = Duration(milliseconds: 300);
   static const _guideScanTimeout = Duration(seconds: 8);
+
+  final math.Random _random = math.Random();
 
   @override
   void initState() {
@@ -223,38 +244,67 @@ class _FaceRecognitionScreenState extends ConsumerState<FaceRecognitionScreen>
       var image = await camera.capture();
       if (!mounted || generation != _scanGeneration) return;
 
-      // Di HP, tunggu wajah berada di panduan dan stabil sebelum mengirim foto.
-      // Bila panduan tidak tersedia atau belum lolos dalam batas waktu, frame
-      // terakhir tetap dikirim agar pengenalan berjalan seperti sebelumnya.
+      // Di HP, foto baru dikirim setelah wajah pas di panduan dan lolos gerbang
+      // kualitas. Bila tantangan gerakan dinyalakan, siswa harus menyelesaikan
+      // tolehan dulu; bila gagal, foto TIDAK dikirim sehingga gambar/dokumen
+      // statis tidak bisa dicocokkan. Untuk absensi (tantangan mati) cukup satu
+      // frame bagus, diperiksa tiap 300 ms agar terasa langsung. Bila panduan
+      // tidak tersedia, frame terakhir tetap dikirim seperti perilaku lama.
       if (_analyzerReady && analyzer != null) {
-        final gate = CaptureGate();
+        final turnLeft =
+            widget.livenessTurn == FaceGuideTarget.left ||
+            (widget.livenessTurn == null && _random.nextBool());
+        final challenge = LivenessChallenge(
+          steps: widget.enableLiveness
+              ? livenessSteps(turnLeft: turnLeft)
+              : const [FaceGuideTarget.center],
+          framesPerStep: widget.enableLiveness ? faceLivenessFramesPerStep : 1,
+        );
+        final timeout = widget.enableLiveness
+            ? faceLivenessTimeout
+            : _guideScanTimeout;
+        final poll = widget.enableLiveness
+            ? _guidePollInterval
+            : _quickPollInterval;
+        // Batas jumlah frame selain batas waktu: menjaga antrean tetap berakhir
+        // walau jam dinding tidak bertambah (mis. frame diproses seketika).
+        final maxFrames = math.max(
+          2,
+          timeout.inMilliseconds ~/ poll.inMilliseconds,
+        );
         final clock = Stopwatch()..start();
         final mirrored = _lensDirection == CameraLensDirection.front;
+        var passed = false;
+        var frames = 0;
 
         while (mounted && _phase == _Phase.scanning) {
           final analysis = await analyzer.analyze(
             image,
-            target: FaceGuideTarget.center,
+            target: challenge.target,
             mirrored: mirrored,
             limits: PoseLimits.attendance,
-            requireTargetAngle: false,
+            requireTargetAngle: true,
           );
           if (!mounted || generation != _scanGeneration) return;
 
-          final decision = gate.update(
-            analysis.observation,
-            now: clock.elapsed.inMilliseconds / 1000,
-          );
+          final update = challenge.update(analysis.observation);
+          passed = update.passed;
           setState(() {
             _frameAnalysis = analysis;
             _observation = analysis.observation;
-            _gateState = decision.status;
-            _gateProgress = decision.progress;
-            _guideMessage = decision.message;
+            _gateState = passed
+                ? FaceGateState.captured
+                : analysis.observation.ok
+                ? FaceGateState.ok
+                : FaceGateState.adjust;
+            _gateProgress = update.progress;
+            _guideMessage = update.message;
           });
-          if (decision.capture || clock.elapsed > _guideScanTimeout) break;
+          frames++;
+          if (passed) break;
+          if (clock.elapsed > timeout || frames >= maxFrames) break;
 
-          await Future<void>.delayed(_guidePollInterval);
+          await Future<void>.delayed(poll);
           final next = _camera;
           if (!mounted ||
               next == null ||
@@ -263,6 +313,26 @@ class _FaceRecognitionScreenState extends ConsumerState<FaceRecognitionScreen>
             return;
           }
           image = await next.capture();
+        }
+
+        // Panduan tidak pernah pas: tantangan gerakan gagal, wajah belum di
+        // dalam area, atau kualitas foto di bawah ambang. Frame seperti itu
+        // tidak dikirim ke server; petunjuk di layar dibiarkan sebentar agar
+        // siswa bisa membetulkan posisi, lalu pindai diulang otomatis.
+        if (!passed) {
+          if (!mounted || generation != _scanGeneration) return;
+          setState(() {
+            _mark = widget.enableLiveness ? _Mark.liveness : _Mark.none;
+            _markName = '';
+            _markTime = '';
+            _markNis = null;
+            _markAccuracy = null;
+            _phase = _Phase.ready;
+            _gateState = FaceGateState.adjust;
+            _gateProgress = 0;
+          });
+          _armAutoScan(_holdUnknown);
+          return;
         }
       }
 
@@ -621,6 +691,7 @@ class _FaceRecognitionScreenState extends ConsumerState<FaceRecognitionScreen>
             _Mark.duplicate => 'Sudah tercatat hari ini • $_markTime',
             _Mark.unknown => 'Wajah belum terdaftar',
             _Mark.otherClass => 'Siswa terdaftar di kelas lain',
+            _Mark.liveness => 'Gerakan verifikasi gagal, coba lagi',
             _Mark.none => 'Menunggu pindai…',
           };
     final recordedNames = _recorded.values.toList().reversed.take(6).toList();
@@ -741,8 +812,8 @@ class _FaceRecognitionScreenState extends ConsumerState<FaceRecognitionScreen>
                       mirrored: _lensDirection == CameraLensDirection.front,
                       gateState: _gateState,
                       progress: _gateProgress,
-                      message: scanning ? _guideMessage : null,
-                      showMessage: scanning && _mark == _Mark.none,
+                      message: _guideMessage,
+                      showMessage: _mark == _Mark.none && _guideMessage != null,
                       scanning: scanning && !_analyzerReady,
                       colorOverride: _markColor,
                       showFaceBox: false,
@@ -786,6 +857,7 @@ class _FaceRecognitionScreenState extends ConsumerState<FaceRecognitionScreen>
     _Mark.matched => _markGreen,
     _Mark.duplicate => _markAmber,
     _Mark.unknown || _Mark.otherClass => _markRed,
+    _Mark.liveness => _markAmber,
   };
 
   Widget _errorCard(BuildContext context) {

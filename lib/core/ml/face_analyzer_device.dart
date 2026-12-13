@@ -1,11 +1,11 @@
-import 'dart:io';
-
 import 'package:flutter/foundation.dart';
 import 'package:google_mlkit_face_detection/google_mlkit_face_detection.dart';
 import 'package:image/image.dart' as img;
 
 import 'face_analyzer.dart';
 import 'face_embedder.dart' show faceCropBox, faceInputSize;
+import 'face_frame.dart';
+import 'face_frame_device.dart';
 import 'face_guide.dart';
 
 FaceAnalyzer createFaceAnalyzer() => DeviceFaceAnalyzer();
@@ -18,34 +18,13 @@ const _analyzeMaxSide = 800;
 ///
 /// Detektor menerima berkas gambar, jadi frame JPEG dinormalkan orientasinya
 /// lebih dulu lalu ditulis ke berkas sementara. Crop 160x160 dari wajah terpilih
-/// dipakai untuk mengukur kecerahan, kontras, dan ketajaman.
+/// (dengan kemiringan kepala dikoreksi dari posisi mata) dipakai untuk mengukur
+/// kecerahan, kontras, dan ketajaman — jalur yang sama dengan embedder.
 class DeviceFaceAnalyzer implements FaceAnalyzer {
-  FaceDetector? _detector;
-  Future<bool>? _ready;
-  Future<void> _tail = Future<void>.value();
+  final _detector = FaceFrameDetector(mode: FaceDetectorMode.fast);
 
   @override
-  Future<bool> isAvailable() => _ready ??= _load();
-
-  Future<bool> _load() async {
-    // ML Kit hanya ada di Android/iOS. Desktop dan web memakai perilaku lama.
-    if (kIsWeb || !(Platform.isAndroid || Platform.isIOS)) return false;
-    try {
-      _detector = FaceDetector(
-        options: FaceDetectorOptions(
-          performanceMode: FaceDetectorMode.fast,
-          enableLandmarks: true,
-          enableContours: false,
-          enableTracking: false,
-          minFaceSize: 0.05,
-        ),
-      );
-      return true;
-    } catch (e) {
-      debugPrint('FaceAnalyzer: detektor tidak tersedia ($e).');
-      return false;
-    }
-  }
+  Future<bool> isAvailable() => _detector.isAvailable();
 
   @override
   Future<FrameAnalysis> analyze(
@@ -54,27 +33,6 @@ class DeviceFaceAnalyzer implements FaceAnalyzer {
     required bool mirrored,
     PoseLimits limits = PoseLimits.enrollment,
     bool requireTargetAngle = true,
-  }) {
-    // Detektor tidak aman dipakai paralel; antrekan seperti embedder.
-    final run = _tail.then(
-      (_) => _analyze(
-        jpeg,
-        target: target,
-        mirrored: mirrored,
-        limits: limits,
-        requireTargetAngle: requireTargetAngle,
-      ),
-    );
-    _tail = run.then<void>((_) {}, onError: (_) {});
-    return run;
-  }
-
-  Future<FrameAnalysis> _analyze(
-    Uint8List jpeg, {
-    required FaceGuideTarget target,
-    required bool mirrored,
-    required PoseLimits limits,
-    required bool requireTargetAngle,
   }) async {
     if (!await isAvailable()) {
       return _error(
@@ -86,8 +44,8 @@ class DeviceFaceAnalyzer implements FaceAnalyzer {
       );
     }
 
-    final decoded = img.decodeImage(jpeg);
-    if (decoded == null) {
+    final frame = decodeFaceFrame(jpeg, maxSide: _analyzeMaxSide);
+    if (frame == null) {
       return _error(
         target,
         mirrored,
@@ -96,30 +54,10 @@ class DeviceFaceAnalyzer implements FaceAnalyzer {
         'Frame kamera tidak valid.',
       );
     }
-    var image = img.bakeOrientation(decoded);
-    final longest = image.width > image.height ? image.width : image.height;
-    if (longest > _analyzeMaxSide) {
-      image = image.width >= image.height
-          ? img.copyResize(
-              image,
-              width: _analyzeMaxSide,
-              interpolation: img.Interpolation.linear,
-            )
-          : img.copyResize(
-              image,
-              height: _analyzeMaxSide,
-              interpolation: img.Interpolation.linear,
-            );
-    }
-    final aspect = image.width / image.height;
+    final image = frame.image;
 
-    final dir = await Directory.systemTemp.createTemp('panduan_');
     try {
-      final file = File('${dir.path}/frame.jpg');
-      await file.writeAsBytes(img.encodeJpg(image, quality: 90));
-      final faces = await _detector!.processImage(
-        InputImage.fromFilePath(file.path),
-      );
+      final faces = await _detector.detect(image);
       if (faces.isEmpty) {
         return FrameAnalysis(
           observation: evaluateFrame(
@@ -128,25 +66,16 @@ class DeviceFaceAnalyzer implements FaceAnalyzer {
             limits: limits,
             requireTargetAngle: requireTargetAngle,
           ),
-          sourceAspect: aspect,
+          sourceAspect: frame.aspect,
         );
       }
 
-      final width = image.width.toDouble();
-      final height = image.height.toDouble();
-      final boxes = [
-        for (final face in faces)
-          FaceBox(
-            left: face.boundingBox.left / width,
-            top: face.boundingBox.top / height,
-            width: face.boundingBox.width / width,
-            height: face.boundingBox.height / height,
-          ),
-      ];
-      final index = selectGuideFace(boxes: boxes);
+      final index = selectGuideFace(
+        boxes: [for (final face in faces) face.box],
+      );
       final face = faces[index];
-      final box = boxes[index];
-      final pose = _poseOf(face);
+      final box = face.box;
+      final pose = face.pose;
       final metrics = _metricsOf(face, image);
 
       // SEMENTARA: kalibrasi pitch di HP. Hapus setelah nilai final ditetapkan.
@@ -172,7 +101,7 @@ class DeviceFaceAnalyzer implements FaceAnalyzer {
           metrics: metrics,
           faceCount: faces.length,
         ),
-        sourceAspect: aspect,
+        sourceAspect: frame.aspect,
       );
     } catch (e) {
       debugPrint('FaceAnalyzer: gagal menganalisis frame ($e).');
@@ -183,12 +112,6 @@ class DeviceFaceAnalyzer implements FaceAnalyzer {
         requireTargetAngle,
         'Kamera gagal membaca frame.',
       );
-    } finally {
-      try {
-        await dir.delete(recursive: true);
-      } on FileSystemException {
-        // Berkas sementara; sistem akan membersihkannya.
-      }
     }
   }
 
@@ -212,65 +135,25 @@ class DeviceFaceAnalyzer implements FaceAnalyzer {
     );
   }
 
-  FacePose? _poseOf(Face face) {
-    FacePoint? point(FaceLandmarkType type) {
-      final landmark = face.landmarks[type];
-      if (landmark == null) return null;
-      return FacePoint(
-        landmark.position.x.toDouble(),
-        landmark.position.y.toDouble(),
-      );
-    }
-
-    final leftEye = point(FaceLandmarkType.leftEye);
-    final rightEye = point(FaceLandmarkType.rightEye);
-    final nose = point(FaceLandmarkType.noseBase);
-    final leftMouth = point(FaceLandmarkType.leftMouth);
-    final rightMouth = point(FaceLandmarkType.rightMouth);
-    if (leftEye == null ||
-        rightEye == null ||
-        nose == null ||
-        leftMouth == null ||
-        rightMouth == null) {
-      return null;
-    }
-
-    return poseFromLandmarks(
-      leftEye: leftEye,
-      rightEye: rightEye,
-      nose: nose,
-      leftMouth: leftMouth,
-      rightMouth: rightMouth,
-    );
-  }
-
-  /// Kualitas diukur pada crop wajah 160x160, sama seperti foto yang dikirim ke
-  /// model; dengan begitu bayangan/buram pada wajah ikut terdeteksi.
-  FaceMetrics? _metricsOf(Face face, img.Image image) {
+  /// Kualitas diukur pada crop wajah 160x160 yang sama dengan yang dikirim ke
+  /// model, setelah koreksi kemiringan kepala; dengan begitu bayangan/buram
+  /// pada wajah ikut terdeteksi.
+  FaceMetrics? _metricsOf(DetectedFace face, img.Image image) {
     final box = faceCropBox(
-      left: face.boundingBox.left,
-      top: face.boundingBox.top,
-      right: face.boundingBox.right,
-      bottom: face.boundingBox.bottom,
+      left: face.box.left * image.width,
+      top: face.box.top * image.height,
+      right: (face.box.left + face.box.width) * image.width,
+      bottom: (face.box.top + face.box.height) * image.height,
       imageWidth: image.width,
       imageHeight: image.height,
     );
-    final cropWidth = box.right - box.left;
-    final cropHeight = box.bottom - box.top;
-    if (cropWidth <= 0 || cropHeight <= 0) return null;
-
-    final crop = img.copyResize(
-      img.copyCrop(
-        image,
-        x: box.left,
-        y: box.top,
-        width: cropWidth,
-        height: cropHeight,
-      ),
-      width: faceInputSize,
-      height: faceInputSize,
-      interpolation: img.Interpolation.linear,
+    final crop = alignedFaceCrop(
+      image: image,
+      box: box,
+      leftEye: face.leftEye,
+      rightEye: face.rightEye,
     );
+    if (crop == null) return null;
     return imageMetrics(
       crop.getBytes(order: img.ChannelOrder.rgb),
       faceInputSize,
@@ -279,9 +162,5 @@ class DeviceFaceAnalyzer implements FaceAnalyzer {
   }
 
   @override
-  Future<void> dispose() async {
-    _detector?.close();
-    _detector = null;
-    _ready = null;
-  }
+  Future<void> dispose() => _detector.dispose();
 }
