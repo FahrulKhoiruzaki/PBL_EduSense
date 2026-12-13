@@ -115,8 +115,31 @@ Daftar lengkap ada di [`backend/README.md`](backend/README.md).
   Android/iOS menghitung embedding di perangkat dan hanya mengirim vektor. Di web, desktop, atau bila
   berkas model tidak tersedia, aplikasi mengirim foto dan server yang menghitung. Lihat
   [`assets/ml/README.md`](assets/ml/README.md).
+- Alur absensi sengaja dibuat cepat: cukup wajah masuk area panduan dan lolos gerbang kualitas foto,
+  satu frame bagus langsung dikirim (tanpa menunggu frame stabil kedua). Pemeriksaan lima pose
+  (lurus, kiri, kanan, bawah, atas) hanya ada di pendaftaran wajah portal wali kelas. Tantangan
+  gerakan untuk absensi (`enableLiveness`) tersedia tetapi bawaannya mati; nyalakan bila suatu saat
+  perlu menolak foto/dokumen statis.
 - Admin dapat mengatur **Jam mulai absen** dan **Batas jam terlambat** di menu Pengaturan (ikon gerigi).
   Sebelum jam mulai, pindai wajah dan absen manual ditolak.
+- Rekap absensi satu kelas bisa diunduh sebagai Excel (`.xlsx`) lewat tombol **Unduh Rekap Excel** di
+  layar rekap absensi portal guru. Tombol itu membuka tiga pilihan isi berkas:
+  1. **Rekap kehadiran** — status absensi satu tanggal (tanggal yang sedang dipilih di layar), semua
+     siswa kelas ikut tercantum, termasuk yang belum diabsen.
+  2. **Rekap akurasi** — semua baris `scan_log.csv` milik kelas ini dari seluruh tanggal, tanpa
+     hitungan metrik. Tidak terpengaruh filter tanggal.
+  3. **Keduanya** — lembar kehadiran dan lembar log pemindaian dalam satu berkas.
+  Nama berkas: `rekap_absensi_<kelas>_<tanggal>.xlsx`, `rekap_akurasi_...`, `rekap_lengkap_...`.
+- Setiap pemindaian wajah dicatat ke `backend/uploads/scan_log.csv` (waktu, hasil, nama, skor, sumber,
+  dan kolom `uji` yang masih kosong). Metrik akurasi dihitung dari baris berlabel `uji` (nama siswa
+  asli untuk genuine atau `impostor`) lewat skrip, bukan dari lembar Excel. Jalankan dari folder
+  `backend`:
+  ```powershell
+  .venv\Scripts\python.exe -m scripts.scan_metrics
+  .venv\Scripts\python.exe -m scripts.calibrate_threshold
+  ```
+  Skrip pertama menghitung TP/TN/FP/FN, akurasi, FAR, dan FRR; skrip kedua menyarankan ambang batas
+  per `sumber` (embedding HP vs foto server) dari log yang sama.
 
 ### Masalah umum
 | Gejala | Penyebab / solusi |

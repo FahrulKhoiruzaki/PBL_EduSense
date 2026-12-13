@@ -1186,6 +1186,9 @@ class FakeGuruRepository implements GuruRepository {
   List<HistoryItem> studentHistory = const [];
   final studentReportCalls = <(String, int, int?)>[];
 
+  /// Urutan bagian rekap Excel yang diminta layar rekap absensi.
+  final recapRequests = <AttendanceRecapPart>[];
+
   /// Riwayat rapor per siswa (mimetik pembatasan server): kunci (kelas, id siswa). Siswa tanpa
   /// entri memakai [studentReport] (default kosong) — mirip backend yang selalu mengirim rapor
   /// dengan riwayat yang sudah difilter per peran.
@@ -1372,6 +1375,16 @@ class FakeGuruRepository implements GuruRepository {
   @override
   Future<Uint8List> downloadGradeTemplate(String classCode) async =>
       Uint8List(0);
+
+  @override
+  Future<Uint8List> downloadAttendanceRecap(
+    String classCode, {
+    DateTime? date,
+    AttendanceRecapPart part = AttendanceRecapPart.absensi,
+  }) async {
+    recapRequests.add(part);
+    return Uint8List(0);
+  }
 
   @override
   Future<void> updateGrade(int gradeId, GradeInput input) async {}

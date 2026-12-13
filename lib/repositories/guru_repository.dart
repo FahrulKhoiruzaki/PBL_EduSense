@@ -70,6 +70,23 @@ class FaceEnrollment {
   bool get isFull => photoCount >= maxPhotos;
 }
 
+/// Isi berkas rekap Excel yang diminta ke server.
+enum AttendanceRecapPart {
+  /// Status kehadiran satu tanggal.
+  absensi('absensi'),
+
+  /// Log pemindaian seluruh sesi uji kelas ini (tanpa ringkasan metrik).
+  akurasi('akurasi'),
+
+  /// Kedua bagian di atas dalam satu berkas (kehadiran lebih dulu).
+  lengkap('lengkap');
+
+  const AttendanceRecapPart(this.wire);
+
+  /// Nilai parameter `bagian` pada endpoint rekap.
+  final String wire;
+}
+
 abstract interface class GuruRepository {
   Future<List<ClassInfo>> fetchClassSummaries();
 
@@ -160,6 +177,16 @@ abstract interface class GuruRepository {
 
   Future<Uint8List> downloadGradeTemplate(String classCode);
 
+  /// Rekap absensi kelas untuk [date] (null = hari ini) dalam berkas Excel.
+  ///
+  /// [part] memilih isi berkas: kehadiran satu tanggal, log pemindaian seluruh sesi uji,
+  /// atau keduanya dalam satu berkas.
+  Future<Uint8List> downloadAttendanceRecap(
+    String classCode, {
+    DateTime? date,
+    AttendanceRecapPart part = AttendanceRecapPart.absensi,
+  });
+
   Future<void> updateGrade(int gradeId, GradeInput input);
 
   Future<void> deleteGrade(int gradeId);
@@ -202,6 +229,8 @@ abstract final class GuruPaths {
   static String classification(String code) =>
       '/guru/classes/$code/classification';
   static String classReport(String code) => '/guru/classes/$code/report';
+  static String attendanceRecap(String code) =>
+      '/guru/classes/$code/attendance/recap-excel';
   static String classReportHistory(String code) =>
       '${classReport(code)}/history';
   static String studentReport(String code, int id) =>
@@ -551,6 +580,19 @@ class ApiGuruRepository implements GuruRepository {
   @override
   Future<Uint8List> downloadGradeTemplate(String classCode) async =>
       _api.getBytes('/guru/classes/$classCode/grades/template-excel');
+
+  @override
+  Future<Uint8List> downloadAttendanceRecap(
+    String classCode, {
+    DateTime? date,
+    AttendanceRecapPart part = AttendanceRecapPart.absensi,
+  }) async => _api.getBytes(
+    GuruPaths.attendanceRecap(classCode),
+    query: {
+      'bagian': part.wire,
+      if (date != null) 'tanggal': isoDate(date),
+    },
+  );
 
   @override
   Future<void> updateGrade(int gradeId, GradeInput input) async {
