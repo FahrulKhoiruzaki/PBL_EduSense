@@ -25,7 +25,7 @@ class ParentAttendanceScreen extends ConsumerWidget {
         const ParentTitle('Kehadiran'),
         const SizedBox(height: 14),
         AsyncBody<List<HariKehadiran>>(
-          value: ref.watch(attendanceRecordsProvider),
+          value: ref.watch(attendanceRecordsProvider).unwrapPrevious(),
           onRetry: () => ref.invalidate(attendanceRecordsProvider),
           builder: (records) =>
               records.isEmpty ? const EmptyState('Belum ada data kehadiran.') : const _Content(),
@@ -246,7 +246,7 @@ class _DayCell extends StatelessWidget {
             child: Ink(
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(10),
-                border: selected ? Border.all(color: c.ink, width: 2) : null,
+                border: selected ? Border.all(color: c.primary, width: 2) : null,
               ),
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,

@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/network/api_client.dart';
 import '../../../core/theme.dart';
+import '../../../core/theme_preference.dart';
 import '../../../widgets/common_widgets.dart';
 import '../../../widgets/custom_button.dart';
 import '../../../widgets/custom_card.dart';
@@ -38,8 +40,13 @@ class AuthCardScaffold extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    ?logo,
-                    Text(title, style: context.styleH1.copyWith(fontSize: 30, height: 1.1)),
+                    Row(children: [
+                      Expanded(child: logo ?? const SizedBox.shrink()),
+                      const ThemeMenuButton(),
+                    ]),
+                    Divider(color: context.colors.mi),
+                    const SizedBox(height: 12),
+                    Semantics(header: true, child: Text(title, style: context.styleH1Small)),
                     const SizedBox(height: 8),
                     ...children,
                   ],
@@ -74,27 +81,19 @@ class TextLink extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
-        child: Text(
-          text,
-          style: context.styleCaption.copyWith(
-            fontSize: 13,
-            color: context.colors.ink,
-            decoration: TextDecoration.underline,
-          ),
-        ),
-      ),
+    return TextButton(
+      onPressed: onTap,
+      style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 4)),
+      child: Text(text),
     );
   }
 }
 
 class WebLoginScreen extends ConsumerStatefulWidget {
-  const WebLoginScreen({super.key, required this.role});
+  const WebLoginScreen({super.key, required this.role, this.returnLabel});
 
   final WebRole role;
+  final String? returnLabel;
 
   @override
   ConsumerState<WebLoginScreen> createState() => _WebLoginScreenState();
@@ -110,6 +109,23 @@ class _WebLoginScreenState extends ConsumerState<WebLoginScreen> {
   String? _banner;
 
   bool get _isAdmin => widget.role == WebRole.admin;
+
+  @override
+  void initState() {
+    super.initState();
+    _prefillLastEmail();
+  }
+
+  /// Mengisi kolom email dengan email terakhir yang sukses login PADA ROLE
+  /// layar ini. Akun yang tidak punya akses ke role tersebut tidak ikut terisi.
+  Future<void> _prefillLastEmail() async {
+    final email = await ref
+        .read(lastEmailStorageProvider)
+        .read('web.${widget.role.apiValue}');
+    if (email != null && mounted && _email.text.isEmpty) {
+      setState(() => _email.text = email);
+    }
+  }
 
   @override
   void dispose() {
@@ -187,7 +203,9 @@ class _WebLoginScreenState extends ConsumerState<WebLoginScreen> {
             TextLink(
               'Lupa password?',
               onTap: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(builder: (_) => const WebForgotPasswordScreen()),
+                MaterialPageRoute<void>(
+                  builder: (_) => const WebForgotPasswordScreen(),
+                ),
               ),
             ),
           TextLink(
@@ -196,7 +214,8 @@ class _WebLoginScreenState extends ConsumerState<WebLoginScreen> {
           ),
         ],
       ),
-      if (_banner != null) InfoBanner(_banner!, margin: const EdgeInsets.only(top: 10)),
+      if (_banner != null)
+        InfoBanner(_banner!, margin: const EdgeInsets.only(top: 10)),
       const SizedBox(height: 16),
       CustomButton(
         label: _busy ? 'Memuat…' : 'Masuk',
@@ -205,7 +224,7 @@ class _WebLoginScreenState extends ConsumerState<WebLoginScreen> {
       ),
       const SizedBox(height: 8),
       CustomButton(
-        label: 'Kembali ke Website',
+        label: widget.returnLabel ?? 'Kembali ke Website',
         variant: ButtonVariant.outline,
         expanded: true,
         onPressed: () => Navigator.of(context).pop(),

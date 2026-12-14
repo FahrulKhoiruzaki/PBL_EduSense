@@ -24,10 +24,17 @@ class Avatar extends StatelessWidget {
       width: size,
       height: size,
       alignment: Alignment.center,
-      decoration: BoxDecoration(color: c.mi, shape: BoxShape.circle),
+      decoration: BoxDecoration(
+        color: c.primarySoft,
+        shape: BoxShape.circle,
+      ),
       child: Text(
         initials(name),
-        style: context.styleBadge.copyWith(fontSize: fontSize, color: c.ink),
+        style: context.styleBadge.copyWith(
+          fontSize: fontSize,
+          color: c.secondaryInk,
+          fontWeight: FontWeight.w700,
+        ),
       ),
     );
 

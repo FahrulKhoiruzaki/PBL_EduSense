@@ -31,7 +31,7 @@ class ParentHistoryScreen extends ConsumerWidget {
               ),
         ),
         AsyncBody(
-          value: ref.watch(historyAsyncProvider),
+          value: ref.watch(historyAsyncProvider).unwrapPrevious(),
           onRetry: () => ref.invalidate(historyAsyncProvider),
           builder: (_) => entries.isEmpty
               ? const EmptyState('Belum ada riwayat perkembangan.')
