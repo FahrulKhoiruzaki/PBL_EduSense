@@ -15,6 +15,7 @@ import argparse
 import sys
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
+from pathlib import Path
 
 from sqlalchemy import func, select, text
 from sqlalchemy.engine import make_url
@@ -22,6 +23,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.database import build_engine, build_session_factory
+from app.services import media_service
 from app.models import (
     Berita,
     Fasilitas,
@@ -316,6 +318,11 @@ def seed_website(db: Session, s: Seeded, today: date) -> None:
     profile.media_sosial = "@sdn02pakunden"
     profile.whatsapp = "6281200000000"
 
+    seed_photo = Path(__file__).resolve().parent / "assets" / "foto_sekolah.jpg"
+    if seed_photo.is_file():
+        media_dir = Path(get_settings().media_dir)
+        profile.foto_url = media_service.save_media(media_dir, seed_photo.read_bytes())
+
     # Migrasi 002 sudah menyisipkan beberapa teks awal; merge menimpa alih-alih bentrok.
     for key, value in PAGES.items():
         db.merge(HalamanSitus(kunci=key, isi=value))
@@ -435,7 +442,7 @@ def reset_database(db: Session) -> None:
         text(
             "UPDATE profil_sekolah SET nama = DEFAULT, kota = DEFAULT, npsn = NULL, alamat = NULL,"
             " akreditasi = NULL, telepon = NULL, email = NULL, media_sosial = NULL,"
-            " whatsapp = NULL, peta_url = NULL"
+            " whatsapp = NULL, peta_url = NULL, foto_url = NULL"
         )
     )
 
