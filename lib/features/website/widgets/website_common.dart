@@ -45,7 +45,13 @@ class WebContainer extends StatelessWidget {
     return Center(
       child: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: maxWidth),
-        child: Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: child),
+        child: SizedBox(
+          width: double.infinity,
+          child: Padding(
+            padding: EdgeInsets.symmetric(horizontal: isNarrow(context) ? 16 : 24),
+            child: child,
+          ),
+        ),
       ),
     );
   }
@@ -81,18 +87,25 @@ class WebPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return WebSection(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (title != null)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 24),
-              child: Text(title!, style: context.webPageTitle),
-            ),
-          ...children,
-        ],
-      ),
+    if (title == null) {
+      return WebSection(child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start, children: children,
+      ));
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ColoredBox(
+          color: context.colors.primarySoft,
+          child: WebContainer(child: Padding(
+            padding: EdgeInsets.symmetric(vertical: isNarrow(context) ? 24 : 40),
+            child: Semantics(header: true, child: Text(title!, style: context.webPageTitle)),
+          )),
+        ),
+        WebSection(child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start, children: children,
+        )),
+      ],
     );
   }
 }
@@ -155,11 +168,7 @@ class ImagePlaceholder extends StatelessWidget {
       alignment: Alignment.center,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(14),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [c.mi, c.si],
-        ),
+        color: c.mi,
       ),
       child: Text(
         label,
@@ -433,11 +442,7 @@ class DarkPanel extends StatelessWidget {
       padding: EdgeInsets.symmetric(vertical: narrow ? 32 : 48, horizontal: narrow ? 20 : 32),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(20),
-        gradient: const LinearGradient(
-          begin: Alignment(-0.34, -0.94),
-          end: Alignment(0.34, 0.94),
-          colors: [AppColors.darkCardStart, AppColors.darkCardEnd],
-        ),
+        color: AppColors.darkCardStart,
       ),
       child: DefaultTextStyle.merge(
         style: const TextStyle(color: AppColors.onDarkCard),

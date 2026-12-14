@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/clock.dart';
 import '../../../core/formatters.dart';
 import '../../../core/theme.dart';
+import '../../../core/theme_preference.dart';
 import '../../../widgets/async_body.dart';
 import '../../../widgets/common_widgets.dart';
 import '../../../widgets/sidebar_parts.dart';
@@ -141,7 +142,7 @@ class _ParentSidebar extends ConsumerWidget {
     ];
 
     return SidebarPanel(
-      logo: const SidebarLogo(title: 'Portal Orang Tua'),
+      logo: const SidebarLogo(title: 'Portal Orang Tua', onNavy: true),
       top: [
         for (final (label, selected, onTap) in items)
           SidebarItem(label: label, selected: selected, onTap: onTap),
@@ -274,6 +275,7 @@ class _TopBar extends ConsumerWidget {
             Text(formatFullDate(ref.watch(todayProvider)), style: context.styleCaption.copyWith(fontSize: 13)),
           const KidSelector(),
           bell,
+          const ThemeMenuButton(),
           if (wide)
             _PillButton(
               label: 'Keluar',

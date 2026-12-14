@@ -10,6 +10,7 @@ import 'package:edu_sense/features/web_auth/screens/web_shell.dart';
 import 'package:edu_sense/features/website/data/website_models.dart';
 import 'package:edu_sense/features/website/screens/website_main_layout.dart';
 import 'package:edu_sense/models/app_models.dart';
+import 'package:edu_sense/repositories/admin_repository.dart';
 import 'package:edu_sense/repositories/auth_repository.dart';
 import 'package:edu_sense/repositories/guru_repository.dart';
 import 'package:edu_sense/repositories/web_auth_repository.dart';
@@ -21,6 +22,16 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'support/fakes.dart';
 import 'support/test_env.dart';
+
+class _RecordingAuthRepository extends FakeAuthRepository {
+  int restoreCalls = 0;
+
+  @override
+  Future<AuthSession?> restore() {
+    restoreCalls++;
+    return super.restore();
+  }
+}
 
 class _FakeWebAuthRepository implements WebAuthRepository {
   _FakeWebAuthRepository();
@@ -116,6 +127,7 @@ Widget _app({
       ),
       authRepositoryProvider.overrideWithValue(auth ?? FakeAuthRepository()),
       guruRepositoryProvider.overrideWithValue(FakeGuruRepository()),
+      adminRepositoryProvider.overrideWithValue(FakeAdminRepository()),
       websiteRepositoryProvider.overrideWithValue(
         const _FakeWebsiteRepository(),
       ),
@@ -130,7 +142,7 @@ Widget _app({
   );
 }
 
-Future<void> _openSelector(
+Future<void> _openWebsite(
   WidgetTester tester, {
   Size size = const Size(390, 844),
   bool dark = false,
@@ -141,8 +153,33 @@ Future<void> _openSelector(
     ..physicalSize = size
     ..devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
   await tester.pumpWidget(_app(dark: dark, web: web, auth: auth));
   await tester.pumpAndSettle();
+  expect(find.byType(WebsiteMainLayout), findsOneWidget);
+  expect(find.byType(WebRoleSelectionScreen), findsNothing);
+}
+
+// Exercise the actual header or drawer button, not a duplicate footer link.
+Future<void> _tapWebsiteAccess(WidgetTester tester, String label) async {
+  final menu = find.widgetWithText(CustomButton, '☰ Menu');
+  if (menu.evaluate().isNotEmpty) {
+    await tester.tap(menu);
+    await tester.pumpAndSettle();
+  }
+  await tester.tap(find.widgetWithText(CustomButton, label).hitTestable());
+  await tester.pumpAndSettle();
+}
+
+Future<void> _openSelector(
+  WidgetTester tester, {
+  Size size = const Size(390, 844),
+  bool dark = false,
+  _FakeWebAuthRepository? web,
+  FakeAuthRepository? auth,
+}) async {
+  await _openWebsite(tester, size: size, dark: dark, web: web, auth: auth);
+  await _tapWebsiteAccess(tester, 'Portal Guru, Wali & Admin');
 }
 
 Future<void> _loginTeacher(
@@ -253,7 +290,7 @@ void main() {
   });
 
   testWidgets(
-    'teacher forced password change can cancel back to role selector',
+    'cancelling a forced password change signs the teacher out to the website',
     (tester) async {
       await _openSelector(tester);
       await tester.tap(find.text('Guru Mapel').first);
@@ -267,7 +304,9 @@ void main() {
       expect(find.byType(ChangePasswordScreen), findsOneWidget);
       await tester.tap(find.text('Batal dan Keluar'));
       await tester.pumpAndSettle();
-      expect(find.byType(WebRoleSelectionScreen), findsOneWidget);
+      expect(find.byType(WebsiteMainLayout), findsOneWidget);
+      expect(find.byType(MainLayout), findsNothing);
+      expect(Navigator.canPop(tester.element(find.byType(WebShell))), isFalse);
     },
   );
 
@@ -288,36 +327,68 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(web.calls, [(email: 'admin@contoh.id', role: WebRole.admin)]);
-      expect(find.byType(AdminMainLayout), findsOneWidget);
+      final layout = find.byType(AdminMainLayout);
+      expect(layout, findsOneWidget);
+      expect(Navigator.canPop(tester.element(layout)), isFalse);
+
+      tester.widget<AdminMainLayout>(layout).onLogout!();
+      await tester.pumpAndSettle();
+      expect(web.logoutCalls, 1);
+      expect(find.byType(WebsiteMainLayout), findsOneWidget);
+      expect(Navigator.canPop(tester.element(find.byType(WebShell))), isFalse);
     },
   );
 
   testWidgets(
-    'selector website action opens the public layout and parent entry remains available',
+    'parent login opens directly from desktop and mobile navigation',
     (tester) async {
-      await _openSelector(tester);
-      final websiteLink = find.text('Website Sekolah');
-      await tester.ensureVisible(websiteLink);
-      await tester.tap(websiteLink);
-      await tester.pumpAndSettle();
-      expect(find.byType(WebsiteMainLayout), findsOneWidget);
-
-      final button = find.text('Login Orang Tua').first;
-      expect(button, findsOneWidget);
-      await tester.ensureVisible(button);
-      await tester.tap(button);
-      await tester.pumpAndSettle();
-      expect(find.byType(WebLoginScreen), findsOneWidget);
-      expect(find.text('Portal Orang Tua'), findsOneWidget);
+      for (final size in [const Size(1300, 900), const Size(390, 844)]) {
+        await _openWebsite(tester, size: size);
+        await _tapWebsiteAccess(tester, 'Login Orang Tua');
+        expect(find.byType(WebLoginScreen), findsOneWidget);
+        expect(find.text('Portal Orang Tua'), findsOneWidget);
+        expect(
+          tester.widget<WebLoginScreen>(find.byType(WebLoginScreen)).role,
+          WebRole.ortu,
+        );
+        await tester.tap(find.text('Kembali ke Website'));
+        await tester.pumpAndSettle();
+        expect(find.byType(WebsiteMainLayout), findsOneWidget);
+        expect(
+          Navigator.canPop(tester.element(find.byType(WebShell))),
+          isFalse,
+        );
+        await tester.pumpWidget(const SizedBox.shrink());
+      }
     },
   );
+
+  testWidgets('selector link and system back return to the same public route', (
+    tester,
+  ) async {
+    await _openSelector(tester);
+    final websiteLink = find.text('Website Sekolah');
+    await tester.ensureVisible(websiteLink);
+    await tester.tap(websiteLink);
+    await tester.pumpAndSettle();
+    expect(find.byType(WebsiteMainLayout), findsOneWidget);
+    expect(Navigator.canPop(tester.element(find.byType(WebShell))), isFalse);
+
+    await _tapWebsiteAccess(tester, 'Portal Guru, Wali & Admin');
+    expect(find.byType(WebRoleSelectionScreen), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(WebsiteMainLayout), findsOneWidget);
+    expect(Navigator.canPop(tester.element(find.byType(WebShell))), isFalse);
+  });
 
   testWidgets('teacher web shell does not bootstrap the teacher session', (
     tester,
   ) async {
-    final auth = FakeAuthRepository();
-    await _openSelector(tester, auth: auth);
+    final auth = _RecordingAuthRepository();
+    await _openWebsite(tester, auth: auth);
+    expect(auth.restoreCalls, isZero);
     expect(auth.loggedOut, isFalse);
-    expect(find.byType(WebRoleSelectionScreen), findsOneWidget);
+    expect(find.byType(WebsiteMainLayout), findsOneWidget);
   });
 }

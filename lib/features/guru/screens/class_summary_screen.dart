@@ -122,7 +122,7 @@ class _SummaryHeader extends StatelessWidget {
                 'Kelas $classCode · $periodLabel',
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: context.styleCaption.copyWith(color: colors.lavender),
+                style: context.styleCaption.copyWith(color: colors.secondaryInk),
               ),
             ],
           ),
@@ -250,7 +250,7 @@ class _AttendanceSummaryCard extends StatelessWidget {
               _AttendanceMetric(
                 label: 'Siswa',
                 value: summary.total,
-                color: colors.lavender,
+                color: colors.secondaryInk,
                 icon: Icons.groups_rounded,
               ),
               _AttendanceMetric(

@@ -6,7 +6,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, File, Form, Query, Response, UploadFile
 from fastapi.responses import StreamingResponse
 from openpyxl import Workbook, load_workbook
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_guru, get_now, get_settings_dep
@@ -30,7 +30,6 @@ from app.models import (
     KomponenPenilaian,
     MataPelajaran,
     Nilai,
-    PeriodeAkademik,
     Siswa,
 )
 from app.models.base import MetodeInput, UserRole
@@ -90,7 +89,7 @@ def class_detail(
     kelas = get_class(db, kode)
     require_read(db, guru, kelas)
     periode = periods.resolve_period(db, periode_id)
-    return guru_service.class_detail(db, kelas, now.date(), periode)
+    return guru_service.class_detail(db, kelas, now.date(), periode, _grade_read_scope(db, guru, kelas))
 
 
 @router.put("/classes/{kode}/attendance/{siswa_id}", status_code=204)
@@ -604,7 +603,7 @@ def class_recap(
         raise not_found("Mata pelajaran tidak ditemukan.")
     if kelas.wali_kelas_id != guru.id:
         require_subject(db, guru, kelas, mapel.id)
-    return grading_service.recap(db, kelas, periode, mapel)
+    return grading_service.recap(db, kelas, periode, mapel, _grade_read_scope(db, guru, kelas))
 
 
 @router.get("/classes/{kode}/classification", response_model=KlasifikasiRingkasanOut)
@@ -625,27 +624,10 @@ def _visible_subjects(db: Session, guru: Guru, kelas) -> set[int] | None:
     return None if kelas.wali_kelas_id == guru.id else taught_subject_ids(db, guru, kelas)
 
 
-def _assignment_cutoff(db: Session, guru: Guru, siswa: Siswa, kelas) -> date | None:
-    """Batas awal riwayat nilai untuk guru mapel.
-
-    Penugasan guru mapel (MapelGuru) tidak mencatat periode, sehingga semester pertama guru
-    mengampu siswa tidak bisa ditentukan dari penugasan. Fallback paling aman: hanya periode
-    sejak guru ini pertama kali mencatat nilai untuk siswa itu (kolom `dicatat_oleh`). Ini lebih
-    ketat daripada batas penugasan sesungguhnya: guru tidak pernah melihat riwayat sebelumnya.
-    None = tidak ada batas (wali kelas; guru mapel yang belum pernah mencatat nilai siswa itu
-    mendapat riwayat kosong karena semua periode berada setelah batas tak terhingga).
-    """
-    if kelas.wali_kelas_id == guru.id:
-        return None
-    first = db.scalar(
-        select(func.min(PeriodeAkademik.tanggal_mulai))
-        .join(Nilai, Nilai.periode_id == PeriodeAkademik.id)
-        .where(Nilai.siswa_id == siswa.id, Nilai.dicatat_oleh == guru.id)
-    )
-    if first is None:
-        # Guru belum pernah mencatat nilai siswa ini: riwayat kosong (paling ketat).
-        return date.max
-    return first
+def _grade_read_scope(db: Session, guru: Guru, kelas) -> grading_service.GradeReadScope | None:
+    """Cakupan nilai individual setelah akses kelas diperiksa (wali tanpa batas)."""
+    subjects = _visible_subjects(db, guru, kelas)
+    return None if subjects is None else grading_service.GradeReadScope(guru.id, subjects)
 
 
 @router.get("/classes/{kode}/report", response_model=RaporKelasOut)
@@ -659,7 +641,7 @@ def class_report(
     kelas = get_class(db, kode)
     require_read(db, guru, kelas)
     return grading_service.class_report(
-        db, kelas, periods.resolve_period(db, periode_id), _visible_subjects(db, guru, kelas)
+        db, kelas, periods.resolve_period(db, periode_id), scope=_grade_read_scope(db, guru, kelas)
     )
 
 
@@ -676,7 +658,7 @@ def student_history(
     kelas = get_class(db, kode)
     require_read(db, guru, kelas)
     siswa = get_student(db, kelas, siswa_id)
-    return parent_service.history(db, siswa, now.date(), _visible_subjects(db, guru, kelas))
+    return parent_service.history(db, siswa, now.date(), _grade_read_scope(db, guru, kelas))
 
 
 @router.get("/classes/{kode}/students/{siswa_id}/report", response_model=RaporOut)
@@ -691,8 +673,7 @@ def student_report(
     require_read(db, guru, kelas)
     siswa = get_student(db, kelas, siswa_id)
     return grading_service.student_report(
-        db, siswa, periods.resolve_period(db, periode_id), _visible_subjects(db, guru, kelas),
-        earliest=_assignment_cutoff(db, guru, siswa, kelas),
+        db, siswa, periods.resolve_period(db, periode_id), _grade_read_scope(db, guru, kelas),
     )
 
 
@@ -721,4 +702,4 @@ def list_activities(
     db: Session = Depends(get_db),
     now: datetime = Depends(get_now),
 ) -> list[AktivitasOut]:
-    return guru_service.recent_activities(db, accessible_classes(db, guru), now=now)
+    return guru_service.recent_activities(db, accessible_classes(db, guru), guru=guru, now=now)

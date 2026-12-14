@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/api_client.dart';
 import '../../../core/theme.dart';
+import '../../../core/theme_preference.dart';
 import '../../../widgets/common_widgets.dart';
 import '../../../widgets/custom_button.dart';
 import '../../../widgets/custom_card.dart';
@@ -39,8 +40,13 @@ class AuthCardScaffold extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    ?logo,
-                    Text(title, style: context.styleH1.copyWith(fontSize: 30, height: 1.1)),
+                    Row(children: [
+                      Expanded(child: logo ?? const SizedBox.shrink()),
+                      const ThemeMenuButton(),
+                    ]),
+                    Divider(color: context.colors.mi),
+                    const SizedBox(height: 12),
+                    Semantics(header: true, child: Text(title, style: context.styleH1Small)),
                     const SizedBox(height: 8),
                     ...children,
                   ],
@@ -75,19 +81,10 @@ class TextLink extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
-        child: Text(
-          text,
-          style: context.styleCaption.copyWith(
-            fontSize: 13,
-            color: context.colors.primary,
-            decoration: TextDecoration.underline,
-          ),
-        ),
-      ),
+    return TextButton(
+      onPressed: onTap,
+      style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 4)),
+      child: Text(text),
     );
   }
 }

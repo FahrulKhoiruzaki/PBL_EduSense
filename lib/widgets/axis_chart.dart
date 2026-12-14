@@ -44,7 +44,7 @@ enum ChartKind { line, bar }
 enum ChartTone { literasi, numerasi, attendance, subject }
 
 Color chartToneColor(AppColors c, ChartTone tone) => switch (tone) {
-      ChartTone.literasi => c.primary,
+      ChartTone.literasi => c.chartLiterasi,
       ChartTone.numerasi => c.chartNumerasi,
       ChartTone.attendance => c.chartAttendance,
       ChartTone.subject => c.chartSubject,

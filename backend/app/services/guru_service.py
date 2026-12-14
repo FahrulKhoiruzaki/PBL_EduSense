@@ -1,7 +1,7 @@
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 
-from sqlalchemy import and_, case, exists, func, select
+from sqlalchemy import ColumnElement, and_, case, exists, func, select, tuple_
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
@@ -10,6 +10,7 @@ from app.models import (
     Guru,
     Kelas,
     KlasifikasiSiswa,
+    MapelGuru,
     MataPelajaran,
     Nilai,
     PeriodeAkademik,
@@ -24,6 +25,7 @@ from app.schemas.guru import (
     SiswaKelasOut,
     TrenOut,
 )
+from app.services.grading_service import GradeReadScope, recorded_semester_filter, scoped_scores
 from app.services.notification_service import notify, notify_parents_of_attendance, wali_user_ids
 from app.services.periods import grades_in, period_out
 from app.services.stats import (
@@ -75,7 +77,8 @@ def class_summaries(db: Session, classes: list[Kelas], today: date) -> list[Kela
 
 
 def _declining_students(
-    db: Session, student_ids: list[int], periode: PeriodeAkademik | None
+    db: Session, student_ids: list[int], periode: PeriodeAkademik | None,
+    grade_filter: ColumnElement[bool] | None = None,
 ) -> set[int]:
     """Nilai terbaru turun >= DECLINE_THRESHOLD dari nilai sebelumnya pada komponen yang sama."""
     partition = [Nilai.siswa_id, Nilai.komponen_id, Nilai.kategori]
@@ -86,6 +89,8 @@ def _declining_students(
     stmt = select(Nilai.siswa_id, Nilai.nilai, previous.label("prev"), recency.label("rn")).where(
         Nilai.siswa_id.in_(student_ids)
     )
+    if grade_filter is not None:
+        stmt = stmt.where(grade_filter)
     ranked = grades_in(stmt, periode).subquery()
     return set(
         db.scalars(
@@ -159,7 +164,8 @@ def nilai_out(r) -> NilaiOut:
 
 
 def class_detail(
-    db: Session, kelas: Kelas, today: date, periode: PeriodeAkademik | None
+    db: Session, kelas: Kelas, today: date, periode: PeriodeAkademik | None,
+    scope: GradeReadScope | None = None,
 ) -> KelasDetailOut:
     students = list(db.scalars(select(Siswa).where(Siswa.kelas_id == kelas.id).order_by(Siswa.nama)))
     ids = [s.id for s in students]
@@ -177,8 +183,15 @@ def class_detail(
             )
         )
     }
-    scores, labels = _category_scores(db, ids, periode)
-    declining = _declining_students(db, ids, periode)
+    class_scores, labels = _category_scores(db, ids, periode)
+    grade_filter = scope.grade_filter(ids) if scope else None
+    if scope is None:
+        scores = class_scores
+    else:
+        visible = scope.visible_students(db, ids, periode) if periode else []
+        scores = scoped_scores(db, periode, visible, scope.mapel_ids)
+        labels = {sid: labels[sid] for sid in visible if sid in labels}
+    declining = _declining_students(db, ids, periode, grade_filter)
 
     siswa_out = []
     for s in students:
@@ -197,13 +210,13 @@ def class_detail(
         )
 
     def class_average(category: KategoriNilai) -> int:
-        values = [v for (_, k), v in scores.items() if k is category]
+        values = [v for (_, k), v in class_scores.items() if k is category]
         return round_int(sum(values) / len(values)) if values else 0
 
     return KelasDetailOut(
         periode=period_out(periode),
         siswa=siswa_out,
-        nilai=[nilai_out(r) for r in grade_rows(db, ids, GRADE_LIMIT, periode)],
+        nilai=[nilai_out(r) for r in grade_rows(db, ids, GRADE_LIMIT, periode, grade_filter=grade_filter)],
         rata_literasi=class_average(KategoriNilai.LITERASI),
         rata_numerasi=class_average(KategoriNilai.NUMERASI),
         tren=TrenOut(
@@ -304,7 +317,7 @@ def finish_attendance(db: Session, kelas: Kelas, guru: Guru, today: date) -> int
 
 
 def recent_activities(
-    db: Session, classes: list[Kelas], *, now: datetime
+    db: Session, classes: list[Kelas], *, guru: Guru, now: datetime
 ) -> list[AktivitasOut]:
     if not classes:
         return []
@@ -322,13 +335,19 @@ def recent_activities(
         .order_by(Absensi.updated_at.desc())
         .limit(ACTIVITY_LIMIT)
     ).all()
+    wali_ids = [k.id for k in classes if k.wali_kelas_id == guru.id]
+    assignments = select(MapelGuru.kelas_id, MapelGuru.mapel_id).where(MapelGuru.guru_id == guru.id)
+    taught = tuple_(Siswa.kelas_id, Nilai.mapel_id).in_(assignments)
     nilai_rows = db.execute(
         select(
             Siswa.nama, Nilai.id, Nilai.kategori, MataPelajaran.nama, Nilai.created_at, Nilai.updated_at
         )
         .join(Siswa, Siswa.id == Nilai.siswa_id)
         .outerjoin(MataPelajaran, MataPelajaran.id == Nilai.mapel_id)
-        .where(Siswa.kelas_id.in_(class_ids), Nilai.updated_at >= since)
+        .where(
+            Siswa.kelas_id.in_(class_ids), Nilai.updated_at >= since,
+            Siswa.kelas_id.in_(wali_ids) | (taught & recorded_semester_filter(guru.id)),
+        )
         .order_by(Nilai.updated_at.desc())
         .limit(ACTIVITY_LIMIT)
     ).all()

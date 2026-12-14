@@ -180,7 +180,7 @@ class _AttendancePickerHeader extends StatelessWidget {
             Text(
               'Pilih kelas yang akan melakukan absensi',
               style: context.styleCaption.copyWith(
-                color: context.colors.lavender,
+                color: context.colors.secondaryInk,
               ),
             ),
           ],
@@ -325,7 +325,7 @@ class _AttendanceClassCard extends StatelessWidget {
                     '${info!.studentCount} siswa  •  '
                     '${info!.attendancePercent}% hadir',
                     style: context.styleCaption.copyWith(
-                      color: colors.lavender,
+                      color: colors.secondaryInk,
                     ),
                   ),
                 ],
@@ -945,7 +945,7 @@ class _AttendanceStatusItem extends StatelessWidget {
         Text('$count', style: context.styleNum),
         Text(
           percent == null ? '—' : '($percent%)',
-          style: context.styleCaption.copyWith(color: colors.lavender),
+          style: context.styleCaption.copyWith(color: colors.secondaryInk),
         ),
       ],
     );
@@ -1278,7 +1278,7 @@ class _QuickAttendanceHeader extends StatelessWidget {
               const SizedBox(height: 3),
               Text(
                 'Kelas $classCode · ${formatFullDate(date)}',
-                style: context.styleCaption.copyWith(color: colors.lavender),
+                style: context.styleCaption.copyWith(color: colors.secondaryInk),
               ),
             ],
           ),
@@ -1597,7 +1597,7 @@ class _FilterChip extends StatelessWidget {
               Icon(
                 icon,
                 size: 17,
-                color: selected ? colors.onPrimary : colors.lavender,
+                color: selected ? colors.onPrimary : colors.secondaryInk,
               ),
               const SizedBox(width: 6),
               Text(
@@ -1738,7 +1738,7 @@ class _QuickAttendanceStudentCard extends StatelessWidget {
                       : (note.isEmpty ? 'Tambah catatan' : 'Edit catatan'),
                 ),
                 style: TextButton.styleFrom(
-                  foregroundColor: colors.lavender,
+                  foregroundColor: colors.secondaryInk,
                   visualDensity: VisualDensity.compact,
                 ),
               ),

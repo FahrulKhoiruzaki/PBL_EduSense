@@ -6,7 +6,9 @@ from decimal import Decimal
 
 import pytest
 
-from app.models import Nilai
+from app.models import Absensi, Nilai
+from app.models.base import StatusAbsensi
+from app.services import grading_service, parent_service
 from tests.factories import assign, make_component, make_guru
 from tests.test_academic import API, ADMIN, GURU, L, N, adm, auth, grade, world  # noqa: F401 (fixture)
 
@@ -19,7 +21,7 @@ def cutoff(db, world):
     kini, lalu = world["kini"], world["lalu"]
     tugas = make_component(db, kini, world["bin"], "Tugas", L, 40)
     uas = make_component(db, kini, world["bin"], "UAS", L, 60)
-    make_component(db, kini, world["mtk"], "Kuis", N)
+    kuis = make_component(db, kini, world["mtk"], "Kuis", N)
     old = make_component(db, lalu, world["bin"], "Tugas", L)
 
     r1 = grade(db, world["ahmad"], tugas, 80)
@@ -28,6 +30,7 @@ def cutoff(db, world):
     grade(db, world["ahmad"], old, 60, day=date(2026, 3, 2))  # nilai lama: tanpa pencatat
     # `grade()` tidak mengisi dicatat_oleh; set eksplisit untuk pengujian batas akses.
     set_recorder(db, [r1, r2, r3], world["andi"])
+    return {"tugas": tugas, "kuis": kuis, "old": old, "visible": [r1, r2, r3]}
 
 
 def set_recorder(db, rows, guru):
@@ -56,7 +59,7 @@ class TestSubjectTeacherCutoff:
         # disembunyikan dari riwayatnya.
         baru = make_guru(db, "baru@contoh.id", "Pak Baru")
         assign(db, baru, world["a"], world["bin"])
-        # Pindahkan pencatatan nilai ahmad periode kini ke guru baru; nilai lalu tetap Andi.
+        # Pindahkan pencatatan periode kini ke guru baru; nilai lalu tetap tanpa pencatat.
         kini_rows = db.query(Nilai).filter(
             Nilai.siswa_id == world["ahmad"].id, Nilai.periode_id == world["kini"].id
         ).all()
@@ -72,13 +75,112 @@ class TestSubjectTeacherCutoff:
         body = self.report(client, auth("baru@contoh.id"), world["ahmad"]).json()
         assert body["riwayat"] == []
 
-    def test_cutoff_survives_direct_period_query(self, client, auth, world, cutoff):
-        # Manipulasi API langsung: minta periode lalu secara eksplisit tetap tidak membuka
-        # riwayat sebelum batas — periode lalu tidak muncul di riwayat.
+    def test_selected_period_before_cutoff_keeps_metadata_not_scores(self, client, auth, world, cutoff):
         body = self.report(client, auth("andi@contoh.id"), world["ahmad"],
                            f"?periode_id={world['lalu'].id}").json()
         assert body["periode"]["id"] == world["lalu"].id
         assert [h["periode"]["id"] for h in body["riwayat"]] == [world["kini"].id]
+        assert body["ringkasan"]["rata_rata_nilai_akhir"] is None
+        assert body["skor_literasi"] is body["skor_numerasi"] is body["klasifikasi"] is None
+        assert body["tren"]["literasi"] == body["tren"]["numerasi"] == []
+        assert all(m["nilai_akhir"] is None and m["komponen_terisi"] == 0 for m in body["mapel"])
+        assert all(k["nilai"] is None and k["jumlah_nilai"] == 0 for m in body["mapel"] for k in m["komponen"])
+
+
+@pytest.fixture
+def mixed_grades(db, world, cutoff):
+    # Andi mencatat Siti sejak semester lalu, Ahmad baru semester kini, Dimas belum pernah.
+    march = date(2026, 3, 2)
+    old_siti = grade(db, world["siti"], cutoff["old"], 76, march)
+    set_recorder(db, [old_siti], world["andi"])
+    # MTK Ahmad lebih awal dari tanggal input Andi, tapi masih di semester yang sama.
+    mtk = grade(db, world["ahmad"], cutoff["kuis"], 88, date(2026, 8, 1))
+    dimas = grade(db, world["dimas"], cutoff["tugas"], 41)
+    other = make_component(db, world["kini"], world["pjok"], "Praktik", L)
+    pjok = grade(db, world["ahmad"], other, 32)
+    set_recorder(db, [mtk, dimas, pjok], world["rina"])
+    db.add_all([
+        Absensi(siswa_id=world["ahmad"].id, tanggal=march, status=StatusAbsensi.SAKIT),
+        Nilai(siswa_id=world["ahmad"].id, kategori=L, jenis_ujian="UH", nilai=Decimal(54),
+              tanggal=date(2026, 9, 2)),
+    ])
+    db.flush()
+    for periode in (world["kini"], world["lalu"]):
+        grading_service.recompute(db, periode)
+    db.commit()
+    return {r.id for r in [*cutoff["visible"], old_siti, mtk]}
+
+
+class TestIndividualReadScope:
+    def test_timeline_matches_visible_semesters_and_subjects(self, client, auth, world, mixed_grades):
+        url = f"{GURU}/classes/5A/students"
+        headers = auth("andi@contoh.id")
+        items = client.get(f"{url}/{world['ahmad'].id}/history", headers=headers).json()
+        assert sorted(i["judul"] for i in items if i["jenis"] == "nilai") == [
+            "Bahasa Indonesia 80", "Bahasa Indonesia 90", "Matematika 88",
+        ]
+        assert any(i["jenis"] == "kehadiran" and i["tanggal"] == "2026-03-02" for i in items)
+        items = client.get(f"{url}/{world['dimas'].id}/history", headers=headers).json()
+        assert not any(i["jenis"] == "nilai" for i in items)
+
+    def test_timeline_limit_counts_only_visible_items(self, client, auth, world, mixed_grades, monkeypatch):
+        monkeypatch.setattr(parent_service, "HISTORY_LIMIT", 1)
+        path = f"{GURU}/classes/5A/students/{world['ahmad'].id}/history"
+        item, = client.get(path, headers=auth("andi@contoh.id")).json()
+        assert (item["jenis"], item["judul"]) == ("nilai", "Bahasa Indonesia 90")
+
+    def test_detail_preserves_input_metadata_and_scopes_scores(self, client, auth, world, mixed_grades):
+        url = f"{GURU}/classes/5A/students"
+        headers = auth("andi@contoh.id")
+        body = client.get(f"{url}/{world['ahmad'].id}/report", headers=headers).json()
+        assert {m["kode"]: m["nilai_akhir"] for m in body["mapel"]} == {"BIN": 86.0, "MTK": 88.0}
+        assert body["nilai_tanpa_mapel"] == 0
+        assert (body["skor_literasi"], body["skor_numerasi"]) == (86.0, 88.0)
+        assert body["tren"]["literasi"] == [{"tanggal": "2026-08-31", "nilai": 85.0, "jumlah": 2}]
+        empty = client.get(f"{url}/{world['dimas'].id}/report", headers=headers).json()
+        assert empty["riwayat"] == [] and empty["tren"]["literasi"] == []
+        assert {m["kode"] for m in empty["mapel"]} == {"BIN", "MTK"}
+        assert all(m["status"] == "belum_dinilai" for m in empty["mapel"])
+
+    def test_class_lists_use_each_students_cutoff_not_the_class_average(self, client, auth, world, mixed_grades):
+        url = f"{GURU}/classes/5A"
+        params = {"periode_id": world["lalu"].id}
+        headers = auth("andi@contoh.id")
+        detail = client.get(url, params=params, headers=headers).json()
+        assert [(r["siswa_id"], r["nilai"]) for r in detail["nilai"]] == [(world["siti"].id, 76.0)]
+        assert detail["rata_literasi"] == 68  # (60 + 76) / 2, agregat tetap utuh.
+        assert {s["nama"]: s["literasi"] for s in detail["siswa"]} == {"Ahmad": 0, "Siti": 76, "Dimas": 0}
+        matrix = client.get(f"{url}/report", params=params, headers=headers).json()
+        assert next(m["rata_rata"] for m in matrix["mapel"] if m["kode"] == "BIN") == 68.0
+        recap = client.get(f"{url}/recap", params={**params, "mapel_id": world["bin"].id}, headers=headers).json()
+        expected = {"Ahmad": None, "Siti": 76.0, "Dimas": None}
+        assert {s["nama"]: s["nilai_akhir"] for s in recap["siswa"]} == expected
+        for s in matrix["siswa"]:
+            cell = next(n for n in s["nilai"] if n["mapel_id"] == world["bin"].id)
+            assert cell["nilai_akhir"] == expected[s["nama"]]
+            assert cell["komponen_terisi"] == int(s["nama"] == "Siti")
+        assert recap["perkembangan"][0]["rata_rata"] == 68.0
+
+    def test_activity_only_lists_visible_grade_ids(self, app, client, auth, cutoff, mixed_grades):
+        # Samakan jendela aktivitas dengan waktu fixture, bukan tanggal komputer penguji.
+        now = cutoff["visible"][0].updated_at
+        app.state.clock = lambda: now
+        items = client.get(f"{GURU}/activities", headers=auth("andi@contoh.id")).json()
+        assert {i["target_id"] for i in items if i["target"] == "nilai"} == mixed_grades
+
+    def test_unrestricted_readers_keep_old_details(self, client, auth, adm, world, mixed_grades):
+        sid = world["ahmad"].id
+        for path, headers in (
+            (f"{GURU}/classes/5A/students/{sid}", auth("rina@contoh.id")),
+            (f"{ADMIN}/classes/5A/students/{sid}", adm),
+            (f"{API}/ortu/children/{sid}", auth("ortu.ahmad@contoh.id")),
+        ):
+            response = client.get(f"{path}/report", params={"periode_id": world["lalu"].id}, headers=headers)
+            assert response.status_code == 200
+            body = response.json()
+            assert next(m["nilai_akhir"] for m in body["mapel"] if m["kode"] == "BIN") == 60.0
+            assert body["skor_literasi"] == 60.0 and body["tren"]["literasi"][0]["nilai"] == 60.0
+            assert body["kehadiran"]["sakit"] == 1
 
 
 class TestWaliScope:

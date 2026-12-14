@@ -24,10 +24,9 @@ Semua pembulatan dua desimal (ROUND_HALF_UP) agar sama dengan kolom numeric(5,2)
 from collections import defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import ColumnElement, delete, func, select, tuple_
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
@@ -84,6 +83,47 @@ NO_RULE_NOTE = (
 NO_PERIOD_NOTE = "Periode akademik aktif belum ditetapkan admin."
 
 
+@dataclass(frozen=True)
+class GradeReadScope:
+    """Hanya untuk rincian guru mapel; None di pemanggil = wali/admin/orang tua.
+
+    Penugasan tidak bertanggal. Batas demo adalah semester pertama guru mencatat
+    nilai *siswa itu*, bukan tanggal nilai, mapel pertama, atau semester kelas.
+    Siswa tanpa catatan guru tidak memiliki pasangan (siswa, periode) yang terlihat.
+    """
+
+    guru_id: int
+    mapel_ids: set[int]
+
+    def visible_students(self, db: Session, siswa_ids: list[int], periode: PeriodeAkademik) -> list[int]:
+        cutoffs = _assignment_cutoffs(self.guru_id, siswa_ids)
+        return list(db.scalars(select(cutoffs.c.siswa_id).where(cutoffs.c.mulai <= periode.tanggal_mulai)))
+
+    def grade_filter(self, siswa_ids: list[int]) -> ColumnElement[bool]:
+        return Nilai.mapel_id.in_(self.mapel_ids) & recorded_semester_filter(self.guru_id, siswa_ids)
+
+
+def _assignment_cutoffs(guru_id: int, siswa_ids: list[int] | None):
+    stmt = (
+        select(Nilai.siswa_id, func.min(PeriodeAkademik.tanggal_mulai).label("mulai"))
+        .select_from(Nilai)
+        .join(PeriodeAkademik, PeriodeAkademik.id == Nilai.periode_id)
+        .where(Nilai.dicatat_oleh == guru_id)
+        .group_by(Nilai.siswa_id)
+    )
+    if siswa_ids is not None:
+        stmt = stmt.where(Nilai.siswa_id.in_(siswa_ids))
+    return stmt.subquery()
+
+
+def recorded_semester_filter(guru_id: int, siswa_ids: list[int] | None = None) -> ColumnElement[bool]:
+    cutoffs = _assignment_cutoffs(guru_id, siswa_ids)
+    pairs = select(cutoffs.c.siswa_id, PeriodeAkademik.id).select_from(cutoffs).join(
+        PeriodeAkademik, PeriodeAkademik.tanggal_mulai >= cutoffs.c.mulai
+    ).correlate(None)
+    return tuple_(Nilai.siswa_id, Nilai.periode_id).in_(pairs)
+
+
 def q2(value: Decimal) -> Decimal:
     return value.quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
 
@@ -133,7 +173,8 @@ def classify(
 
 
 def student_parts(
-    db: Session, periode: PeriodeAkademik, siswa_ids: list[int] | None = None
+    db: Session, periode: PeriodeAkademik, siswa_ids: list[int] | None = None,
+    *, mapel_ids: set[int] | None = None,
 ) -> dict[int, list[Part]]:
     """Rata-rata per komponen untuk setiap siswa yang punya nilai di periode itu."""
     stmt = (
@@ -151,12 +192,29 @@ def student_parts(
             Nilai.siswa_id, Nilai.mapel_id, Nilai.komponen_id, Nilai.kategori, KomponenPenilaian.bobot
         )
     )
+    if mapel_ids is not None:
+        stmt = stmt.where(Nilai.mapel_id.in_(mapel_ids))
     if siswa_ids is not None:
         stmt = stmt.where(Nilai.siswa_id.in_(siswa_ids))
     result: dict[int, list[Part]] = defaultdict(list)
     for siswa_id, mapel_id, komponen_id, kategori, bobot, average in db.execute(stmt):
         result[siswa_id].append(Part(mapel_id, komponen_id, kategori, bobot, Decimal(average)))
     return result
+
+
+def scoped_scores(
+    db: Session, periode: PeriodeAkademik | None, visible_ids: list[int], mapel_ids: set[int],
+) -> dict[tuple[int, KategoriNilai], Decimal]:
+    """Skor individu dari komponen mapel yang terlihat, bukan skor cache lintas mapel."""
+    if periode is None or not visible_ids:
+        return {}
+    parts = student_parts(db, periode, visible_ids, mapel_ids=mapel_ids)
+    return {
+        (siswa_id, category): score
+        for siswa_id, student in parts.items()
+        for category in (KategoriNilai.LITERASI, KategoriNilai.NUMERASI)
+        if (score := category_score(student, category)) is not None
+    }
 
 
 def get_rule(db: Session, periode: PeriodeAkademik) -> AturanKlasifikasi | None:
@@ -498,10 +556,15 @@ def _mean(values: list[Decimal]) -> float | None:
     return float(q2(sum(values, Decimal(0)) / len(values))) if values else None
 
 
-def recap(db: Session, kelas: Kelas, periode: PeriodeAkademik, mapel: MataPelajaran) -> RekapOut:
+def recap(
+    db: Session, kelas: Kelas, periode: PeriodeAkademik, mapel: MataPelajaran,
+    scope: GradeReadScope | None = None,
+) -> RekapOut:
     components = subject_components(db, periode, mapel.id)
     students = list(db.scalars(select(Siswa).where(Siswa.kelas_id == kelas.id).order_by(Siswa.nama)))
-    averages = component_averages(db, periode, [s.id for s in students])
+    ids = [s.id for s in students]
+    visible = scope.visible_students(db, ids, periode) if scope else ids
+    averages = component_averages(db, periode, visible)
     rows = []
     for siswa in students:
         own = _plain(averages.get(siswa.id, {}))
@@ -523,7 +586,7 @@ def recap(db: Session, kelas: Kelas, periode: PeriodeAkademik, mapel: MataPelaja
         komponen=component_summaries(components),
         metode=_method(components),
         siswa=rows,
-        perkembangan=subject_progress(db, [s.id for s in students], mapel),
+        perkembangan=subject_progress(db, ids, mapel),
     )
 
 
@@ -604,14 +667,16 @@ def student_report(
     db: Session,
     siswa: Siswa,
     periode: PeriodeAkademik | None,
-    only: set[int] | None = None,
-    earliest: date | None = None,
+    scope: GradeReadScope | None = None,
 ) -> RaporOut:
     level = periods.class_level(siswa.kelas)
     info = SiswaRaporOut(id=siswa.id, nama=siswa.nama, nis=siswa.nis, kelas=siswa.kelas.nama_kelas)
-    history = _report_history(db, siswa, level, only, earliest)
+    ids = [siswa.id]
+    only = scope.mapel_ids if scope else None
+    grade_filter = scope.grade_filter(ids) if scope else None
+    history = _report_history(db, siswa, only, grade_filter)
     attendance = attendance_summary(db, siswa.id, periode)
-    trends = trend_points(db, [siswa.id], REPORT_TREND_POINTS, periode)
+    trends = trend_points(db, ids, REPORT_TREND_POINTS, periode, grade_filter=grade_filter)
     if periode is None:
         return RaporOut(
             siswa=info, periode=None, skor_literasi=None, skor_numerasi=None, klasifikasi=None,
@@ -619,8 +684,11 @@ def student_report(
             kehadiran=attendance, tren=trends, catatan=NO_PERIOD_NOTE,
         )
 
-    components = period_components(db, periode)
-    own = component_averages(db, periode, [siswa.id]).get(siswa.id, {})
+    # Mapel dan komponen aktif tetap ada untuk alur input; data nilai yang tidak
+    # terlihat diperlakukan seperti belum dinilai, bukan sebagai nilai nol.
+    visible = scope.visible_students(db, ids, periode) if scope else ids
+    components = period_components(db, periode, only)
+    own = component_averages(db, periode, visible).get(siswa.id, {})
     subjects = report_subjects(db, level, components, _graded_subjects(components, own), only)
     rows = []
     for m in subjects:
@@ -647,18 +715,26 @@ def student_report(
         select(KlasifikasiSiswa).where(
             KlasifikasiSiswa.siswa_id == siswa.id, KlasifikasiSiswa.periode_id == periode.id
         )
-    )
-    legacy = db.scalar(
-        select(func.count()).select_from(Nilai).where(
-            Nilai.siswa_id == siswa.id, Nilai.periode_id == periode.id, Nilai.mapel_id.is_(None)
+    ) if visible else None
+    if scope is None:
+        lit = result_row.skor_literasi if result_row else None
+        num = result_row.skor_numerasi if result_row else None
+        legacy = db.scalar(
+            select(func.count()).select_from(Nilai).where(
+                Nilai.siswa_id == siswa.id, Nilai.periode_id == periode.id, Nilai.mapel_id.is_(None)
+            )
         )
-    )
+    else:
+        scores = scoped_scores(db, periode, visible, scope.mapel_ids)
+        lit = scores.get((siswa.id, KategoriNilai.LITERASI))
+        num = scores.get((siswa.id, KategoriNilai.NUMERASI))
+        legacy = 0
     rule = get_rule(db, periode)
     return RaporOut(
         siswa=info,
         periode=periods.period_out(periode),
-        skor_literasi=_float(result_row.skor_literasi) if result_row else None,
-        skor_numerasi=_float(result_row.skor_numerasi) if result_row else None,
+        skor_literasi=_float(lit),
+        skor_numerasi=_float(num),
         klasifikasi=result_row.klasifikasi.value if result_row and result_row.klasifikasi else None,
         ringkasan=_report_summary(rows),
         mapel=rows,
@@ -681,18 +757,13 @@ def _report_summary(rows: list[MapelRaporOut]) -> RingkasanRaporOut:
 
 
 def _report_history(
-    db: Session, siswa: Siswa, level: int, only: set[int] | None, earliest: date | None = None
+    db: Session, siswa: Siswa, only: set[int] | None, grade_filter: ColumnElement[bool] | None,
 ) -> list[RiwayatPeriodeOut]:
-    """Setiap periode yang punya nilai siswa (berkomponen), terlama dulu.
-
-    `earliest` (batas tanggal mulai) menyembunyikan periode sebelum tanggal itu; None berarti
-    tanpa batas. Untuk periode tanpa data, titik tidak dibuat sama sekali (bukan nol).
-    """
-    period_ids = set(
-        db.scalars(
-            select(Nilai.periode_id).where(Nilai.siswa_id == siswa.id, Nilai.komponen_id.is_not(None)).distinct()
-        )
-    )
+    """Hanya semester dengan sedikitnya satu nilai berkomponen yang terlihat."""
+    stmt = select(Nilai.periode_id).where(Nilai.siswa_id == siswa.id, Nilai.komponen_id.is_not(None))
+    if grade_filter is not None:
+        stmt = stmt.where(grade_filter)
+    period_ids = set(db.scalars(stmt.distinct()))
     labels = dict(
         db.execute(
             select(KlasifikasiSiswa.periode_id, KlasifikasiSiswa.klasifikasi).where(
@@ -704,9 +775,7 @@ def _report_history(
     for periode in sorted(
         (p for p in periods.ordered_periods(db) if p.id in period_ids), key=lambda p: p.tanggal_mulai
     ):
-        if earliest is not None and periode.tanggal_mulai < earliest:
-            continue
-        components = period_components(db, periode)
+        components = period_components(db, periode, only)
         own = _plain(component_averages(db, periode, [siswa.id]).get(siswa.id, {}))
         graded = {mapel_id for mapel_id, ks in components.items() if any(k.id in own for k in ks)}
         subjects = [
@@ -735,8 +804,11 @@ def _report_history(
 
 
 def class_report(
-    db: Session, kelas: Kelas, periode: PeriodeAkademik | None, only: set[int] | None = None
+    db: Session, kelas: Kelas, periode: PeriodeAkademik | None, only: set[int] | None = None,
+    *, scope: GradeReadScope | None = None,
 ) -> RaporKelasOut:
+    if scope is not None:
+        only = scope.mapel_ids
     if periode is None:
         return RaporKelasOut(periode=None, mapel=[], siswa=[], catatan=NO_PERIOD_NOTE)
     students = list(db.scalars(select(Siswa).where(Siswa.kelas_id == kelas.id).order_by(Siswa.nama)))
@@ -763,6 +835,15 @@ def class_report(
                 rata_rata=_mean([r.final for r in column if r.final is not None]),
             )
         )
+    # Kolom agregat memakai seluruh kelas; cutoff hanya berlaku untuk sel individual.
+    visible = set(scope.visible_students(db, [s.id for s in students], periode)) if scope else None
+    ungraded = {m.id: subject_result(m.id, components.get(m.id, []), {}) for m in subjects}
+
+    def individual(siswa_id: int, mapel_id: int) -> SubjectResult:
+        if visible is not None and siswa_id not in visible:
+            return ungraded[mapel_id]
+        return results[(siswa_id, mapel_id)]
+
     return RaporKelasOut(
         periode=periods.period_out(periode),
         mapel=summaries,
@@ -772,7 +853,7 @@ def class_report(
                 nama=s.nama,
                 nilai=[
                     NilaiMapelSiswaOut(
-                        mapel_id=m.id, status=(r := results[(s.id, m.id)]).status,
+                        mapel_id=m.id, status=(r := individual(s.id, m.id)).status,
                         komponen_terisi=r.filled, komponen_wajib=r.required, nilai_akhir=_float(r.final),
                     )
                     for m in subjects

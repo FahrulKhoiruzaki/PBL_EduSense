@@ -5,6 +5,7 @@ import '../../../core/formatters.dart';
 import '../../../core/theme.dart';
 import '../../../features/orang_tua/data/parent_models.dart' show HistoryItem, HistoryKind;
 import '../../../models/app_models.dart';
+import '../widgets/student_target_view.dart';
 import '../../../providers/app_providers.dart';
 import '../../../widgets/async_body.dart';
 import '../../../widgets/common_widgets.dart';
@@ -15,14 +16,20 @@ import '../../../widgets/common_widgets.dart';
 /// hanya melihat nilai mapel yang diampunya). Tanpa siswa: aktivitas absensi dan nilai kelas 14
 /// hari terakhir.
 class HistoryScreen extends ConsumerWidget {
-  const HistoryScreen({super.key, this.studentIndex});
+  const HistoryScreen({super.key, this.target});
 
-  final int? studentIndex;
+  final StudentTarget? target;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final key = target;
+    if (key == null) return _body(context, ref, null);
+    return StudentTargetView(title: 'Riwayat Perkembangan', target: key,
+      builder: (ref, student) => _body(context, ref, student));
+  }
+
+  Widget _body(BuildContext context, WidgetRef ref, Student? student) {
     final filter = ref.watch(filterProvider(Scopes.history));
-    final student = studentIndex == null ? null : ref.watch(studentsProvider)[studentIndex!];
     final chips = FilterChips(
       options: [
         ('all', 'Semua'),
@@ -67,7 +74,7 @@ class HistoryScreen extends ConsumerWidget {
       );
     }
 
-    final key = (ref.watch(selectedClassProvider), student.id);
+    final key = target!;
     return ScreenScaffold(
       title: 'Riwayat Perkembangan',
       children: [

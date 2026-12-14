@@ -24,12 +24,10 @@ class _NeedAttentionScreenState extends ConsumerState<NeedAttentionScreen> {
   @override
   Widget build(BuildContext context) {
     final students = ref.watch(studentsProvider);
-    final indexed = [for (var i = 0; i < students.length; i++) (index: i, student: students[i])];
-
-    final absent = indexed.where((e) => !e.student.status.isPresent && e.student.status != AttendanceStatus.hadir).toList();
-    final declining = indexed.where((e) => e.student.declining).toList();
-    final needHelp =
-        indexed.where((e) => e.student.classification == Classification.perlu).toList();
+    final cls = ref.watch(selectedClassProvider);
+    final absent = students.where((s) => !s.status.isPresent && s.status != AttendanceStatus.hadir).toList();
+    final declining = students.where((s) => s.declining).toList();
+    final needHelp = students.where((s) => s.classification == Classification.perlu).toList();
 
     final lists = [absent, declining, needHelp];
     final labels = ['Belum hadir', 'Nilai turun', 'Pendampingan'];
@@ -56,12 +54,12 @@ class _NeedAttentionScreenState extends ConsumerState<NeedAttentionScreen> {
               ? const EmptyState('Tidak ada siswa pada daftar ini.')
               : RowList(
                   children: [
-                    for (final e in visible)
+                    for (final s in visible)
                       PersonRow(
-                        name: e.student.name,
-                        subtitle: subtitle(e.student),
-                        trailing: StatusBadge.classification(e.student.classification),
-                        onTap: () => pushPage(context, StudentDetailScreen(studentIndex: e.index)),
+                        name: s.name,
+                        subtitle: subtitle(s),
+                        trailing: StatusBadge.classification(s.classification),
+                        onTap: () => pushPage(context, StudentDetailScreen(target: (cls, s.id))),
                       ),
                   ],
                 ),

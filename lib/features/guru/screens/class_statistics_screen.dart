@@ -108,6 +108,7 @@ class _ClassStatisticsScreenState extends ConsumerState<ClassStatisticsScreen> {
                             ),
                             data: (recap) => switch (_tab) {
                               _LearningTab.akademik => _AcademicLearning(
+                                classCode: classCode,
                                 recap: recap,
                                 subject: subject,
                               ),
@@ -176,7 +177,7 @@ class _LearningHeader extends StatelessWidget {
                 'Kelas $classCode · $periodLabel',
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: context.styleCaption.copyWith(color: colors.lavender),
+                style: context.styleCaption.copyWith(color: colors.secondaryInk),
               ),
             ],
           ),
@@ -378,7 +379,9 @@ class _FilterField extends StatelessWidget {
 }
 
 class _AcademicLearning extends StatelessWidget {
-  const _AcademicLearning({required this.recap, required this.subject});
+  const _AcademicLearning({required this.classCode, required this.recap, required this.subject});
+
+  final String classCode;
 
   final SubjectRecap recap;
   final ClassReportSubject subject;
@@ -422,7 +425,7 @@ class _AcademicLearning extends StatelessWidget {
           incomplete: subject.incomplete + subject.notGraded,
         ),
         const SizedBox(height: 16),
-        _TopLearners(rows: ranked.take(3).toList()),
+        _TopLearners(classCode: classCode, rows: ranked.take(3).toList()),
       ],
     );
   }
@@ -804,7 +807,9 @@ class _LearningInsight extends StatelessWidget {
 }
 
 class _TopLearners extends StatelessWidget {
-  const _TopLearners({required this.rows});
+  const _TopLearners({required this.classCode, required this.rows});
+
+  final String classCode;
 
   final List<({RecapRow row, double score})> rows;
 
@@ -872,14 +877,7 @@ class _TopLearners extends StatelessWidget {
   }
 
   void _openStudent(BuildContext context, int studentId) {
-    final students = ProviderScope.containerOf(
-      context,
-      listen: false,
-    ).read(studentsProvider);
-    final index = students.indexWhere((student) => student.id == studentId);
-    if (index >= 0) {
-      pushPage(context, StudentDetailScreen(studentIndex: index));
-    }
+    pushPage(context, StudentDetailScreen(target: (classCode, studentId)));
   }
 }
 

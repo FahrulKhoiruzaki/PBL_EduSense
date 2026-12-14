@@ -24,7 +24,7 @@ class ParentReportScreen extends ConsumerWidget {
         const SizedBox(height: 12),
         const _PeriodPicker(),
         AsyncBody<StudentReport>(
-          value: ref.watch(childReportProvider),
+          value: ref.watch(childReportProvider).unwrapPrevious(),
           onRetry: () => ref.invalidate(childReportProvider),
           builder: (report) => StudentReportView(
             report: report,

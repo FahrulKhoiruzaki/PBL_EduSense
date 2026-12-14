@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -17,6 +18,16 @@ import 'package:flutter_test/flutter_test.dart';
 import 'support/fakes.dart';
 import 'support/harness.dart';
 import 'support/test_env.dart';
+
+class _PendingChildReport extends FakeParentRepository {
+  final release = Completer<void>();
+
+  @override
+  Future<StudentReport> fetchReport(int childId, {int? periodId}) async {
+    if (childId == 2) await release.future;
+    return super.fetchReport(childId, periodId: periodId);
+  }
+}
 
 class _Adapter implements HttpClientAdapter {
   _Adapter(this.status, this.body);
@@ -169,12 +180,16 @@ void main() {
   });
 
   testWidgets('switching child replaces every figure with the other child report', (t) async {
-    final repo = FakeParentRepository();
+    final repo = _PendingChildReport();
     repo.reports[(1, null)] = _report('Ahmad Rizky', repo.periods.first, finalBin: 86);
     final (container, _) = await _openReport(t, repo);
     expect(find.text('Nilai akhir: 86', skipOffstage: false), findsOneWidget);
 
-    container.read(selectedKidIndexProvider.notifier).select(1);
+    container.read(selectedKidIdProvider.notifier).select(2);
+    await t.pump();
+    expect(find.text('Nilai akhir: 86', skipOffstage: false), findsNothing);
+    expect(find.text('81.5', skipOffstage: false), findsNothing);
+    repo.release.complete();
     await t.pumpAndSettle();
     expect(repo.reportCalls.last, (2, null));
     expect(find.text('Aisyah Rizky · Kelas 2A'), findsWidgets);

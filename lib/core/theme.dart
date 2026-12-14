@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 
-/// Palet "Soft Elegant Education": dasar Warm Ivory & Charcoal, identitas Muted Plum, aksen
-/// Dusty Rose / Soft Amber / Lavender. Semua warna aplikasi berasal dari token ini (terang & gelap).
+/// Ocean Blue: warna semantik untuk kedua aplikasi dan semua peran.
 @immutable
 class AppColors extends ThemeExtension<AppColors> {
   const AppColors({
@@ -20,7 +18,7 @@ class AppColors extends ThemeExtension<AppColors> {
     required this.primarySoft,
     required this.accent,
     required this.amber,
-    required this.lavender,
+    required this.secondaryInk,
     required this.success,
     required this.info,
     required this.warning,
@@ -29,147 +27,66 @@ class AppColors extends ThemeExtension<AppColors> {
     required this.chartSubject,
   });
 
-  /// Teks utama (Charcoal).
-  final Color ink;
-
-  /// Teks sekunder.
-  final Color sl;
-
-  /// Teks tersier / label sumbu.
-  final Color st;
-
-  /// Garis tepi.
-  final Color si;
-
-  /// Garis halus / latar netral komponen.
-  final Color mi;
-
-  /// Latar halaman (Warm Ivory).
-  final Color fo;
-
-  /// Permukaan kartu.
-  final Color su;
-
-  /// Latar terluar.
-  final Color bg;
-
-  /// Kesalahan.
-  final Color danger;
-
-  /// Identitas utama (Muted Plum): tombol utama, navigasi aktif, seri Literasi.
-  final Color primary;
-
-  /// Teks/ikon di atas [primary].
-  final Color onPrimary;
-
-  /// Latar lembut pilihan aktif.
-  final Color primarySoft;
-
-  /// Aksen sekunder (Dusty Rose).
-  final Color accent;
-
-  /// Penekanan informasi (Soft Amber).
-  final Color amber;
-
-  /// Aksen pendukung (Lavender).
-  final Color lavender;
-
-  /// Status berhasil/tuntas.
-  final Color success;
-
-  /// Status informasi.
-  final Color info;
-
-  /// Status perlu perhatian.
-  final Color warning;
-
-  /// Seri grafik Numerasi (Dusty Rose, kontras cukup untuk garis).
-  final Color chartNumerasi;
-
-  /// Seri grafik Kehadiran (Soft Amber, kontras cukup).
-  final Color chartAttendance;
-
-  /// Seri grafik mata pelajaran (Lavender, kontras cukup).
-  final Color chartSubject;
+  final Color ink, sl, st, si, mi, fo, su, bg;
+  final Color danger, primary, onPrimary, primarySoft, accent;
+  final Color amber, secondaryInk, success, info, warning;
+  final Color chartNumerasi, chartAttendance, chartSubject;
 
   static const light = AppColors(
-    ink: Color(0xFF29272D),
-    sl: Color(0xFF4E4A54),
-    st: Color(0xFF6B6571),
-    si: Color(0xFFCFC7CB),
-    mi: Color(0xFFEAE4E2),
-    fo: Color(0xFFF5F2F0),
-    su: Color(0xFFFFFDFB),
-    bg: Color(0xFFE6DFDC),
-    danger: Color(0xFFA8463F),
-    primary: Color(0xFF80678C),
+    ink: Color(0xFF173448),
+    sl: Color(0xFF39596D),
+    st: Color(0xFF526B7C),
+    si: Color(0xFF8298A7),
+    mi: Color(0xFFD5E5EC),
+    fo: Color(0xFFEAF4F8),
+    su: Color(0xFFFFFFFF),
+    bg: Color(0xFFEAF4F8),
+    danger: Color(0xFFAD363A),
+    primary: Color(0xFF1976A5),
     onPrimary: Color(0xFFFFFFFF),
-    primarySoft: Color(0xFFEFE8F2),
-    accent: Color(0xFFB9828C),
-    amber: Color(0xFFC49A60),
-    lavender: Color(0xFFA99AB8),
-    success: Color(0xFF4E7A62),
-    info: Color(0xFF5C7896),
-    warning: Color(0xFF8C6934),
-    chartNumerasi: Color(0xFFA06A75),
-    chartAttendance: Color(0xFF98713A),
-    chartSubject: Color(0xFF7C6C92),
+    primarySoft: Color(0xFFD5EDF6),
+    accent: Color(0xFF35A7C8),
+    amber: Color(0xFF94620E),
+    secondaryInk: Color(0xFF19607F),
+    success: Color(0xFF16643E),
+    info: Color(0xFF225F8A),
+    warning: Color(0xFF825610),
+    chartNumerasi: Color(0xFFD86632),
+    chartAttendance: Color(0xFF009867),
+    chartSubject: Color(0xFFAD7B00),
   );
-
   static const dark = AppColors(
-    ink: Color(0xFFEFEAF0),
-    sl: Color(0xFFC9C1CD),
-    st: Color(0xFFA69EAC),
-    si: Color(0xFF4B4551),
-    mi: Color(0xFF35303A),
-    fo: Color(0xFF18161B),
-    su: Color(0xFF221F26),
-    bg: Color(0xFF0F0E11),
-    danger: Color(0xFFE07A70),
-    primary: Color(0xFFB9A1C6),
-    onPrimary: Color(0xFF1E1A22),
-    primarySoft: Color(0xFF3A3143),
-    accent: Color(0xFFD3A1AA),
-    amber: Color(0xFFD9B07A),
-    lavender: Color(0xFFC2B5CF),
-    success: Color(0xFF8DBF9F),
-    info: Color(0xFF9DB6D1),
-    warning: Color(0xFFD9B07A),
-    chartNumerasi: Color(0xFFD3A1AA),
-    chartAttendance: Color(0xFFD9B07A),
-    chartSubject: Color(0xFFC2B5CF),
+    ink: Color(0xFFE8F1F7),
+    sl: Color(0xFFBED2DF),
+    st: Color(0xFFA1BACB),
+    si: Color(0xFF628298),
+    mi: Color(0xFF24445C),
+    fo: Color(0xFF101D2B),
+    su: Color(0xFF172A3D),
+    bg: Color(0xFF101D2B),
+    danger: Color(0xFFFF9DA0),
+    primary: Color(0xFF54B8D0),
+    onPrimary: Color(0xFF101D2B),
+    primarySoft: Color(0xFF24445C),
+    accent: Color(0xFF54B8D0),
+    amber: Color(0xFFE9B959),
+    secondaryInk: Color(0xFFA5D9EF),
+    success: Color(0xFF7FD5A6),
+    info: Color(0xFF95C9EC),
+    warning: Color(0xFFF2C46E),
+    chartNumerasi: Color(0xFFD95926),
+    chartAttendance: Color(0xFF199E70),
+    chartSubject: Color(0xFFC98500),
   );
 
-  static const guruMapelDark = AppColors(
-    ink: Color(0xFFF8F3FF),
-    sl: Color(0xFFC9B9D8),
-    st: Color(0xFF9A88AC),
-    si: Color(0xFF493454),
-    mi: Color(0xFF2C1D39),
-    fo: Color(0xFF12091B),
-    su: Color(0xFF1E1229),
-    bg: Color(0xFF0B0611),
-    danger: Color(0xFFFF527A),
-    primary: Color(0xFF9638F5),
-    onPrimary: Color(0xFFFFFFFF),
-    primarySoft: Color(0xFF3B1D54),
-    accent: Color(0xFFC66BFF),
-    amber: Color(0xFFFFA12F),
-    lavender: Color(0xFFB99AFF),
-    success: Color(0xFF20C997),
-    info: Color(0xFF6584FF),
-    warning: Color(0xFFFFB32C),
-    chartNumerasi: Color(0xFF6584FF),
-    chartAttendance: Color(0xFF20C997),
-    chartSubject: Color(0xFFC66BFF),
-  );
-
-  // Kartu "gelap" (hero, sidebar logo, login): plum tua yang sama di kedua mode.
-  static const darkCardStart = Color(0xFF554561);
-  static const darkCardEnd = Color(0xFF2E2733);
-  static const onDarkCard = Color(0xFFF5F2F0);
-  static const onDarkCardMuted = Color(0xFFDCD1E1);
-  static const onDarkCardBorder = Color(0xFF8C7C97);
+  Color get chartLiterasi => primary == dark.primary
+      ? const Color(0xFF3987E5)
+      : const Color(0xFF2476BA);
+  static const darkCardStart = Color(0xFF123B5D);
+  static const darkCardEnd = Color(0xFF102D43);
+  static const onDarkCard = Color(0xFFFAFDFF);
+  static const onDarkCardMuted = Color(0xFFCCE0EA);
+  static const onDarkCardBorder = Color(0xFF89A7BA);
 
   @override
   AppColors copyWith({
@@ -187,7 +104,7 @@ class AppColors extends ThemeExtension<AppColors> {
     Color? primarySoft,
     Color? accent,
     Color? amber,
-    Color? lavender,
+    Color? secondaryInk,
     Color? success,
     Color? info,
     Color? warning,
@@ -210,7 +127,7 @@ class AppColors extends ThemeExtension<AppColors> {
       primarySoft: primarySoft ?? this.primarySoft,
       accent: accent ?? this.accent,
       amber: amber ?? this.amber,
-      lavender: lavender ?? this.lavender,
+      secondaryInk: secondaryInk ?? this.secondaryInk,
       success: success ?? this.success,
       info: info ?? this.info,
       warning: warning ?? this.warning,
@@ -238,7 +155,7 @@ class AppColors extends ThemeExtension<AppColors> {
       primarySoft: Color.lerp(primarySoft, other.primarySoft, t)!,
       accent: Color.lerp(accent, other.accent, t)!,
       amber: Color.lerp(amber, other.amber, t)!,
-      lavender: Color.lerp(lavender, other.lavender, t)!,
+      secondaryInk: Color.lerp(secondaryInk, other.secondaryInk, t)!,
       success: Color.lerp(success, other.success, t)!,
       info: Color.lerp(info, other.info, t)!,
       warning: Color.lerp(warning, other.warning, t)!,
@@ -272,8 +189,7 @@ extension AppThemeContext on BuildContext {
 abstract final class AppTheme {
   static ThemeData get light => _build(AppColors.light, Brightness.light);
   static ThemeData get dark => _build(AppColors.dark, Brightness.dark);
-  static ThemeData get guruMapelDark =>
-      _build(AppColors.guruMapelDark, Brightness.dark);
+  static ThemeData get guruMapelDark => dark;
 
   static TextTheme _textTheme(AppColors c) {
     TextStyle inter(
@@ -284,7 +200,8 @@ abstract final class AppTheme {
       Color? color,
       bool tabular = false,
     }) {
-      return GoogleFonts.inter(
+      return TextStyle(
+        fontFamily: 'Inter',
         fontSize: size,
         fontWeight: weight,
         height: height / size,
@@ -333,16 +250,17 @@ abstract final class AppTheme {
       primaryContainer: c.primarySoft,
       onPrimaryContainer: c.ink,
       secondary: c.accent,
-      onSecondary: c.onPrimary,
+      onSecondary: AppColors.darkCardEnd,
       tertiary: c.amber,
-      onTertiary: c.ink,
+      onTertiary: brightness == Brightness.dark ? c.bg : Colors.white,
       error: c.danger,
-      onError: Colors.white,
+      onError: brightness == Brightness.dark ? c.bg : Colors.white,
       surface: c.su,
       onSurface: c.ink,
       onSurfaceVariant: c.st,
       outline: c.si,
       outlineVariant: c.mi,
+      surfaceContainer: brightness == Brightness.dark ? c.mi : c.fo,
       surfaceContainerHighest: c.mi,
     );
 
@@ -354,6 +272,8 @@ abstract final class AppTheme {
 
     return ThemeData(
       useMaterial3: true,
+      fontFamily: 'Inter',
+      materialTapTargetSize: MaterialTapTargetSize.padded,
       brightness: brightness,
       colorScheme: scheme,
       scaffoldBackgroundColor: c.fo,
@@ -383,11 +303,13 @@ abstract final class AppTheme {
         backgroundColor: c.su,
         selectedItemColor: c.primary,
         unselectedItemColor: c.st,
-        selectedLabelStyle: GoogleFonts.inter(
+        selectedLabelStyle: TextStyle(
+          fontFamily: 'Inter',
           fontSize: 12,
           fontWeight: FontWeight.w700,
         ),
-        unselectedLabelStyle: GoogleFonts.inter(
+        unselectedLabelStyle: TextStyle(
+          fontFamily: 'Inter',
           fontSize: 12,
           fontWeight: FontWeight.w500,
         ),
@@ -445,10 +367,11 @@ abstract final class AppTheme {
           color: c.ink,
           borderRadius: BorderRadius.circular(6),
         ),
-        textStyle: GoogleFonts.inter(fontSize: 12, color: c.su),
+        textStyle: TextStyle(fontFamily: 'Inter', fontSize: 12, color: c.su),
       ),
       dataTableTheme: DataTableThemeData(
-        headingTextStyle: GoogleFonts.inter(
+        headingTextStyle: TextStyle(
+          fontFamily: 'Inter',
           fontSize: 12,
           fontWeight: FontWeight.w600,
           color: c.sl,
@@ -463,8 +386,7 @@ abstract final class AppTheme {
       iconButtonTheme: IconButtonThemeData(
         style: IconButton.styleFrom(
           foregroundColor: c.ink,
-          fixedSize: const Size(44, 44),
-          minimumSize: const Size(44, 44),
+          minimumSize: const Size.square(kMinInteractiveDimension),
         ),
       ),
     );

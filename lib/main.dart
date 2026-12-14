@@ -5,7 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'core/network/api_client.dart';
 import 'core/network/token_storage.dart';
 import 'core/theme.dart';
-import 'models/app_models.dart';
+import 'core/theme_preference.dart';
 import 'providers/app_providers.dart';
 import 'features/admin/screens/admin_main_layout.dart';
 import 'features/guru/screens/login_screen.dart';
@@ -24,8 +24,11 @@ Future<void> main() async {
   runApp(
     ProviderScope(
       overrides: [
+        themePrefsProvider.overrideWithValue(prefs),
         tokenStorageProvider.overrideWithValue(PrefsTokenStorage(prefs)),
-        lastEmailStorageProvider.overrideWithValue(PrefsLastEmailStorage(prefs)),
+        lastEmailStorageProvider.overrideWithValue(
+          PrefsLastEmailStorage(prefs),
+        ),
       ],
       child: const AplikasiGuruApp(),
     ),
@@ -37,37 +40,13 @@ class AplikasiGuruApp extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    // Panel Admin web mengatur lebar kontennya sendiri dan butuh lebar penuh
-    // agar mode desktop (sidebar tetap) dapat tercapai. Alur lainnya —
-    // pemilihan role, login, dan aplikasi guru — tetap dibatasi 430px agar
-    // konsisten dengan target ponsel.
-    final webSession = ref.watch(webSessionProvider);
-    final teacherSession = ref.watch(sessionProvider);
-    final adminFullBleed =
-        webSession.status == WebAuthStatus.signedIn &&
-        webSession.role == WebRole.admin;
-    final guruMapelDark =
-        teacherSession.status == AuthStatus.signedIn &&
-        teacherSession.role == TeacherRole.guruMapel;
-
     return MaterialApp(
       title: 'Aplikasi Guru · SDN 02 Pakunden',
       debugShowCheckedModeBanner: false,
       navigatorKey: rootNavigatorKey,
       theme: AppTheme.light,
       darkTheme: AppTheme.dark,
-      themeMode: ThemeMode.system,
-      builder: (context, child) => ColoredBox(
-        color: guruMapelDark ? AppColors.guruMapelDark.bg : context.colors.bg,
-        child: adminFullBleed
-            ? child
-            : Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 430),
-                  child: child,
-                ),
-              ),
-      ),
+      themeMode: ref.watch(appThemeModeProvider),
       home: const _AuthGate(),
     );
   }

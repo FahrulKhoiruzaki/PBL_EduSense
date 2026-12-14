@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../navigation/tab_navigation.dart';
 import '../../../core/theme.dart';
+import '../../../core/theme_preference.dart';
 import '../../../providers/app_providers.dart';
 import 'attendance_screen.dart';
 import 'class_screen.dart';
@@ -75,7 +76,7 @@ class MainLayout extends ConsumerWidget {
                       labelTextStyle: WidgetStateProperty.resolveWith(
                         (states) => TextStyle(
                           color: states.contains(WidgetState.selected)
-                              ? c.accent
+                              ? c.primary
                               : c.st,
                           fontSize: 11,
                           fontWeight: states.contains(WidgetState.selected)
@@ -86,7 +87,7 @@ class MainLayout extends ConsumerWidget {
                       iconTheme: WidgetStateProperty.resolveWith(
                         (states) => IconThemeData(
                           color: states.contains(WidgetState.selected)
-                              ? c.accent
+                              ? c.primary
                               : c.st,
                           size: 22,
                         ),
@@ -137,28 +138,65 @@ class MainLayout extends ConsumerWidget {
               ),
             );
 
+      final width = MediaQuery.sizeOf(themedContext).width;
+      final wide = width >= 900;
+      final destinations = [
+        (Icons.home_outlined, 'Home'),
+        if (!isWali) (Icons.calendar_month_outlined, 'Jadwal'),
+        (Icons.fact_check_outlined, isWali ? 'Hadir' : 'Absen'),
+        (Icons.grid_view_outlined, 'Kelas'),
+      ];
+      final workspace = IndexedStack(
+        index: selectedIndex,
+        children: [
+          for (var i = 0; i < roots.length; i++)
+            _TabNavigator(navKey: tabNavigatorKeys[i], root: roots[i]),
+        ],
+      );
       return NavigatorPopHandler(
         onPopWithResult: (_) =>
             tabNavigatorKeys[selectedIndex].currentState?.maybePop(),
         child: Scaffold(
-          body: IndexedStack(
-            index: selectedIndex,
-            children: [
-              for (var i = 0; i < roots.length; i++)
-                _TabNavigator(navKey: tabNavigatorKeys[i], root: roots[i]),
-            ],
-          ),
-          bottomNavigationBar: bottomNavigationBar,
+          body: Row(children: [
+            if (wide) NavigationRail(
+              backgroundColor: AppColors.darkCardStart,
+              extended: width >= 1200,
+              scrollable: true,
+              useIndicator: true,
+              indicatorColor: c.primarySoft,
+              selectedIconTheme: IconThemeData(color: c.primary),
+              unselectedIconTheme: const IconThemeData(color: AppColors.onDarkCardMuted),
+              selectedLabelTextStyle: themedContext.styleBold.copyWith(color: AppColors.onDarkCard),
+              unselectedLabelTextStyle: themedContext.styleBody.copyWith(color: AppColors.onDarkCardMuted),
+              leading: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                child: width >= 1200
+                    ? Text(isWali ? 'Wali Kelas' : 'Guru Mapel', style: themedContext.styleH2.copyWith(color: AppColors.onDarkCard))
+                    : Icon(isWali ? Icons.groups_outlined : Icons.menu_book_outlined, color: AppColors.onDarkCard),
+              ),
+              trailing: const ThemeMenuButton(color: AppColors.onDarkCard),
+              selectedIndex: selectedIndex,
+              onDestinationSelected: (i) => goTab(ref, i, resetStack: i == selectedIndex),
+              destinations: [for (final (icon, label) in destinations)
+                NavigationRailDestination(icon: Tooltip(message: label, child: Icon(icon)), label: Text(label))],
+            ),
+            Expanded(child: workspace),
+          ]),
+          bottomNavigationBar: wide ? null : Column(mainAxisSize: MainAxisSize.min, children: [
+            Material(color: c.su, child: SafeArea(top: false, bottom: false, child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Row(children: [
+                Expanded(child: Text(isWali ? 'Ruang wali kelas' : 'Ruang mengajar', style: themedContext.styleCaption)),
+                const ThemeMenuButton(),
+              ]),
+            ))),
+            bottomNavigationBar,
+          ]),
         ),
       );
     }
 
-    return isWali
-        ? buildLayout(context)
-        : Theme(
-            data: AppTheme.guruMapelDark,
-            child: Builder(builder: buildLayout),
-          );
+    return buildLayout(context);
   }
 }
 

@@ -31,23 +31,13 @@ class HomeScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final cls = ref.watch(selectedClassProvider);
-    final isGuruMapel =
-        context.colors.primary == AppColors.guruMapelDark.primary;
+    final isGuruMapel = !ref.watch(isWaliProvider);
 
     return Scaffold(
       body: SafeArea(
         bottom: false,
         child: DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: isGuruMapel
-                ? LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [context.colors.fo, context.colors.bg],
-                  )
-                : null,
-            color: isGuruMapel ? null : context.colors.fo,
-          ),
+          decoration: BoxDecoration(color: context.colors.fo),
           child: RefreshIndicator(
             onRefresh: () async {
               ref.invalidate(classDataAsyncProvider(cls));
@@ -104,8 +94,7 @@ class _HomeContent extends ConsumerWidget {
     final activities = ref.watch(activitiesProvider);
     final hasUnread = ref.watch(hasUnreadNotificationsProvider);
     final isWali = session.isWali;
-    final isGuruMapel =
-        context.colors.primary == AppColors.guruMapelDark.primary;
+    final isGuruMapel = !ref.watch(isWaliProvider);
     final attendanceTab = isWali ? 1 : 2;
 
     final quickActions = <(String, IconData, VoidCallback)>[
@@ -584,11 +573,7 @@ class _WelcomePanel extends StatelessWidget {
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(20),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [c.primary, Color.alphaBlend(c.primarySoft, c.su)],
-        ),
+        color: AppColors.darkCardStart,
         border: Border.all(color: c.accent.withAlpha(100)),
       ),
       child: Row(
@@ -1432,16 +1417,10 @@ class _DashboardWelcomeCard extends StatelessWidget {
             padding: const EdgeInsets.all(18),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(20),
-              gradient: LinearGradient(
+              gradient: const LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
-                colors: [
-                  Color.alphaBlend(
-                    c.primary.withAlpha(110),
-                    const Color(0xFF35105C),
-                  ),
-                  const Color(0xFF21102F),
-                ],
+                colors: [AppColors.darkCardStart, AppColors.darkCardEnd],
               ),
               border: Border.all(color: c.accent.withAlpha(105)),
               boxShadow: [
@@ -1522,9 +1501,7 @@ class _AttendanceRing extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    final ringColor = c.primary == AppColors.guruMapelDark.primary
-        ? c.success
-        : c.primary;
+    final ringColor = c.primary;
     return SizedBox.square(
       dimension: 72,
       child: Stack(
@@ -1543,7 +1520,7 @@ class _AttendanceRing extends StatelessWidget {
           Text(
             '$percent%',
             style: context.styleBold.copyWith(
-              color: ringColor,
+              color: c.ink,
               fontWeight: FontWeight.w700,
             ),
           ),

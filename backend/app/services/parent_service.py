@@ -23,6 +23,7 @@ from app.schemas.parent import (
     TrenAnakOut,
 )
 from app.services import periods
+from app.services.grading_service import GradeReadScope
 from app.services.guru_service import AUTO_ALPA_NOTE
 from app.services.stats import (
     MONTHS_ID,
@@ -211,18 +212,17 @@ def attendance_days(db: Session, siswa: Siswa, *, today: date) -> list[Kehadiran
 
 
 def history(
-    db: Session, siswa: Siswa, today: date | None = None, mapel_ids: set[int] | None = None
+    db: Session, siswa: Siswa, today: date | None = None, scope: GradeReadScope | None = None
 ) -> list[RiwayatItemOut]:
     """Riwayat nilai, kehadiran, dan klasifikasi siswa (terbaru dulu).
 
-    `mapel_ids` membatasi riwayat nilai ke mapel tertentu (guru mapel); nilai lama tanpa mapel
-    ikut tidak ditampilkan. None = semua nilai (orang tua, wali kelas).
+    Batas semester dan mapel diterapkan sebelum perbandingan nilai dan batas jumlah item.
+    Kehadiran dan klasifikasi tidak termasuk riwayat nilai.
     """
     items: list[RiwayatItemOut] = []
 
-    for r in grade_rows(db, [siswa.id], HISTORY_LIMIT):
-        if mapel_ids is not None and r.mapel_id not in mapel_ids:
-            continue
+    ids = [siswa.id]
+    for r in grade_rows(db, ids, HISTORY_LIMIT, grade_filter=scope.grade_filter(ids) if scope else None):
         value = round_int(r.nilai)
         if r.catatan_guru:
             note = r.catatan_guru

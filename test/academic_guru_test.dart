@@ -5,6 +5,7 @@ import 'package:edu_sense/models/app_models.dart';
 import 'package:edu_sense/repositories/auth_repository.dart';
 import 'package:edu_sense/repositories/guru_repository.dart';
 import 'package:edu_sense/widgets/axis_chart.dart';
+import 'package:edu_sense/widgets/custom_button.dart';
 import 'package:edu_sense/widgets/custom_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -464,7 +465,14 @@ void main() {
       expect(find.text('Akses Cepat'), findsNothing);
       expect(find.text('Rekap Absensi'), findsNothing);
 
-      await t.tap(find.text('30 Hari'));
+      final thirtyDays = find.byWidgetPredicate(
+        (widget) => widget is CustomButton && widget.label == '30 Hari',
+      );
+      expect(thirtyDays, findsOneWidget);
+      await Scrollable.ensureVisible(t.element(thirtyDays), alignment: 0.5);
+      await t.pumpAndSettle();
+      expect(thirtyDays.hitTestable(), findsOneWidget);
+      await t.tap(thirtyDays);
       await t.pumpAndSettle();
       expect(
         find.text('Rata-rata nilai yang tercatat pada 30 hari terakhir.'),

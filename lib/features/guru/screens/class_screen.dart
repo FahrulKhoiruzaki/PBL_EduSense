@@ -102,8 +102,7 @@ class ClassScreen extends ConsumerWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    if (context.colors.primary ==
-                        AppColors.guruMapelDark.primary) ...[
+                    if (!isWali) ...[
                       Container(
                         width: 42,
                         height: 42,

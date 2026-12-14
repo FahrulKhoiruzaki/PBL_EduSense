@@ -181,14 +181,16 @@ void main() {
           ? AppTheme.dark
           : AppTheme.light;
       await tester.pumpWidget(
-        MaterialApp(
-          theme: theme,
-          builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(context)
-                .copyWith(textScaler: TextScaler.linear(2)),
-            child: child!,
+        ProviderScope(
+          child: MaterialApp(
+            theme: theme,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: TextScaler.linear(2)),
+              child: child!,
+            ),
+            home: const NativeRoleSelectionScreen(),
           ),
-          home: const NativeRoleSelectionScreen(),
         ),
       );
       await tester.pumpAndSettle();
