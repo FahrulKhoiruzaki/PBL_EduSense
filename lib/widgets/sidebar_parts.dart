@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../core/theme.dart';
+import 'school_logo.dart';
 
 class SidebarLogo extends StatelessWidget {
   const SidebarLogo({
@@ -18,23 +19,7 @@ class SidebarLogo extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        Container(
-          width: 34,
-          height: 34,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(9),
-            color: onNavy ? AppColors.onDarkCard : AppColors.darkCardStart,
-          ),
-          child: Text(
-            '02',
-            style: context.styleBadge.copyWith(
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
-              color: onNavy ? AppColors.darkCardStart : AppColors.onDarkCard,
-            ),
-          ),
-        ),
+        const SchoolLogoMark(height: 38),
         const SizedBox(width: 10),
         Expanded(
           child: Column(

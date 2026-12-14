@@ -6,6 +6,7 @@ import '../../../core/theme.dart';
 import '../../../core/theme_preference.dart';
 import '../../../models/app_models.dart';
 import '../../../providers/app_providers.dart';
+import '../../../widgets/school_logo.dart';
 import '../../../widgets/app_overlays.dart';
 import '../../../widgets/common_widgets.dart';
 import '../../../widgets/custom_button.dart';
@@ -17,19 +18,9 @@ class _Monogram extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: 48,
-      height: 48,
-      margin: const EdgeInsets.only(bottom: 12),
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(12),
-        color: AppColors.darkCardStart,
-      ),
-      child: Text(
-        '02',
-        style: context.styleBold.copyWith(color: AppColors.onDarkCard),
-      ),
+    return const Padding(
+      padding: EdgeInsets.only(bottom: 12),
+      child: SchoolLogoMark(height: 60),
     );
   }
 }

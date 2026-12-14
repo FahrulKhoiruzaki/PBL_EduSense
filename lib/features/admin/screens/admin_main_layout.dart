@@ -5,6 +5,7 @@ import '../../../core/clock.dart';
 import '../../../core/formatters.dart';
 import '../../../core/theme.dart';
 import '../../../core/theme_preference.dart';
+import '../../../widgets/school_logo.dart';
 import '../../../widgets/app_overlays.dart';
 import '../../../widgets/async_body.dart';
 import '../../../widgets/avatar.dart';
@@ -302,27 +303,7 @@ class _Logo extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        Container(
-          width: 34,
-          height: 34,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(9),
-            gradient: const LinearGradient(
-              begin: Alignment(-0.34, -0.94),
-              end: Alignment(0.34, 0.94),
-              colors: [AppColors.darkCardStart, AppColors.darkCardEnd],
-            ),
-          ),
-          child: Text(
-            '02',
-            style: context.styleBadge.copyWith(
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
-              color: AppColors.onDarkCard,
-            ),
-          ),
-        ),
+        const SchoolLogoMark(height: 38),
         const SizedBox(width: 10),
         Expanded(
           child: Column(
