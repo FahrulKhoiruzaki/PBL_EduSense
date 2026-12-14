@@ -881,141 +881,396 @@ class _AttendanceDetailSection extends StatelessWidget {
   final ValueChanged<Student> onStudentTap;
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Row(
-        children: [
-          Icon(
-            Icons.manage_search_rounded,
-            color: context.colors.accent,
-            size: 22,
-          ),
-          const SizedBox(width: 8),
-          Expanded(child: Text('Detail Kehadiran', style: context.styleH2)),
-          Text('$total siswa', style: context.styleCaption),
-        ],
-      ),
-      const SizedBox(height: 10),
-      TextField(
-        controller: searchController,
-        onChanged: onSearchChanged,
-        decoration: InputDecoration(
-          hintText: 'Cari nama siswa...',
-          prefixIcon: const Icon(Icons.search_rounded),
-          suffixIcon: searchController.text.isEmpty
-              ? null
-              : IconButton(
-                  tooltip: 'Hapus pencarian',
-                  onPressed: onClearSearch,
-                  icon: const Icon(Icons.close_rounded),
-                ),
-          filled: true,
-          fillColor: context.colors.su,
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(14),
-            borderSide: BorderSide(color: context.colors.si),
-          ),
-        ),
-      ),
-      const SizedBox(height: 10),
-      SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final filtered = students.length != total;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
           children: [
-            for (final item in [
-              ('all', 'Semua'),
-              ('unrecorded', 'Belum Diabsen'),
-              for (final status in AttendanceStatus.values)
-                (status.code, status.label),
-            ])
-              Padding(
-                padding: const EdgeInsets.only(right: 8),
-                child: ChoiceChip(
-                  label: Text(item.$2),
-                  selected: filter == item.$1,
-                  onSelected: (_) => onFilterChanged(item.$1),
+            IconButton(
+              key: const ValueKey('attendance-detail-back'),
+              tooltip: 'Kembali',
+              onPressed: () => Navigator.of(context).maybePop(),
+              icon: const Icon(Icons.arrow_back_rounded, size: 20),
+              style: IconButton.styleFrom(
+                backgroundColor: c.primarySoft,
+                foregroundColor: c.ink,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Detail Kehadiran',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: context.styleH2,
+              ),
+            ),
+            const SizedBox(width: 6),
+            Container(
+              key: const ValueKey('attendance-detail-count'),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: c.primarySoft,
+                borderRadius: BorderRadius.circular(99),
+                border: Border.all(color: c.primary.withAlpha(90)),
+              ),
+              child: Text(
+                filtered ? '${students.length}/$total siswa' : '$total siswa',
+                style: context.styleBadge.copyWith(
+                  color: c.secondaryInk,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
+            ),
           ],
         ),
-      ),
-      const SizedBox(height: 10),
-      if (!isToday)
-        const _UnavailableRecap(
-          title: 'Detail tanggal belum tersedia',
-          message:
-              'Daftar siswa di bawah tetap menampilkan status hari ini. '
-              'Data historis per tanggal belum disediakan backend.',
-        )
-      else if (students.isEmpty)
-        const EmptyState('Siswa tidak ditemukan.')
-      else
-        CustomCard(
-          margin: EdgeInsets.zero,
-          child: Column(
+        const SizedBox(height: 12),
+        TextField(
+          controller: searchController,
+          onChanged: onSearchChanged,
+          style: context.styleBody,
+          textInputAction: TextInputAction.search,
+          decoration: InputDecoration(
+            hintText: 'Cari nama siswa...',
+            prefixIcon: Icon(Icons.search_rounded, color: c.secondaryInk),
+            suffixIcon: searchController.text.isEmpty
+                ? null
+                : IconButton(
+                    tooltip: 'Hapus pencarian',
+                    onPressed: onClearSearch,
+                    icon: const Icon(Icons.close_rounded),
+                  ),
+            filled: true,
+            fillColor: c.su,
+            contentPadding: const EdgeInsets.symmetric(vertical: 16),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: BorderSide(color: c.si),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: BorderSide(color: c.si.withAlpha(160)),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: BorderSide(color: c.primary, width: 1.5),
+            ),
+          ),
+        ),
+        const SizedBox(height: 14),
+        Row(
+          children: [
+            Icon(Icons.filter_list_rounded, color: c.accent, size: 20),
+            const SizedBox(width: 6),
+            Text('Status Kehadiran', style: context.styleBold),
+          ],
+        ),
+        const SizedBox(height: 10),
+        _AttendanceFilterGrid(filter: filter, onChanged: onFilterChanged),
+        const SizedBox(height: 14),
+        if (!isToday)
+          const _UnavailableRecap(
+            title: 'Detail tanggal belum tersedia',
+            message:
+                'Daftar siswa di bawah tetap menampilkan status hari ini. '
+                'Data historis per tanggal belum disediakan backend.',
+          )
+        else if (students.isEmpty)
+          const EmptyState('Siswa tidak ditemukan.')
+        else
+          Column(
             children: [
               for (var i = 0; i < students.length; i++) ...[
-                if (i > 0) const Divider(height: 1),
+                if (i > 0) const SizedBox(height: 10),
                 _StudentAttendanceRow(
+                  key: ValueKey('attendance-student-${students[i].id}'),
                   student: students[i],
                   onTap: () => onStudentTap(students[i]),
                 ),
               ],
             ],
           ),
+      ],
+    );
+  }
+}
+
+class _AttendanceFilterGrid extends StatelessWidget {
+  const _AttendanceFilterGrid({required this.filter, required this.onChanged});
+
+  final String filter;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    // Kategori aktual aplikasi: Semua, Belum Diabsen, dan seluruh
+    // AttendanceStatus.values (Hadir, Terlambat, Izin, Sakit, Alpa).
+    final options = <(String, String, IconData)>[
+      ('all', 'Semua', Icons.groups_rounded),
+      ('unrecorded', 'Belum Diabsen', Icons.pending_outlined),
+      for (final status in AttendanceStatus.values)
+        (status.code, status.label, status.icon),
+    ];
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final columns = constraints.maxWidth >= 720
+            ? 4
+            : constraints.maxWidth >= 500
+            ? 3
+            : 2;
+        const gap = 10.0;
+        final itemWidth =
+            (constraints.maxWidth - gap * (columns - 1)) / columns;
+        return Wrap(
+          spacing: gap,
+          runSpacing: gap,
+          children: [
+            for (final option in options)
+              SizedBox(
+                width: itemWidth,
+                height: 64,
+                child: _AttendanceFilterCard(
+                  key: ValueKey('attendance-filter-${option.$1}'),
+                  code: option.$1,
+                  label: option.$2,
+                  icon: option.$3,
+                  selected: filter == option.$1,
+                  onTap: () => onChanged(option.$1),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _AttendanceFilterCard extends StatelessWidget {
+  const _AttendanceFilterCard({
+    super.key,
+    required this.code,
+    required this.label,
+    required this.icon,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String code;
+  final String label;
+  final IconData icon;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final color = _attendanceCategoryColor(c, code);
+    final radius = BorderRadius.circular(14);
+    final iconForeground = selected ? _onAttendanceCategoryColor(color) : color;
+
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: 'Filter $label',
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          // Warna kategori dipakai sebagai aksen lembut di atas Navy agar
+          // tidak menyilaukan; kondisi aktif diperkuat border dan highlight.
+          color: Color.alphaBlend(color.withAlpha(selected ? 62 : 20), c.su),
+          borderRadius: radius,
+          border: Border.all(
+            color: selected ? color : color.withAlpha(90),
+            width: selected ? 2 : 1,
+          ),
+          boxShadow: selected
+              ? [
+                  BoxShadow(
+                    color: color.withAlpha(45),
+                    blurRadius: 10,
+                    offset: const Offset(0, 3),
+                  ),
+                ]
+              : null,
         ),
-    ],
-  );
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: radius,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              child: Row(
+                children: [
+                  Container(
+                    width: 28,
+                    height: 28,
+                    decoration: BoxDecoration(
+                      color: selected ? color : color.withAlpha(40),
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(icon, size: 17, color: iconForeground),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      label,
+                      maxLines: 2,
+                      softWrap: true,
+                      style: context.styleBadge.copyWith(
+                        fontSize: 13.5,
+                        height: 1.2,
+                        fontWeight: selected
+                            ? FontWeight.w700
+                            : FontWeight.w600,
+                        color: c.ink,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _StudentAttendanceRow extends StatelessWidget {
-  const _StudentAttendanceRow({required this.student, required this.onTap});
+  const _StudentAttendanceRow({
+    super.key,
+    required this.student,
+    required this.onTap,
+  });
 
   final Student student;
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => InkWell(
-    onTap: onTap,
-    child: Padding(
-      padding: const EdgeInsets.symmetric(vertical: 11),
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final recorded = student.isAttendanceRecorded;
+    final code = recorded ? student.status.code : 'unrecorded';
+    final label = recorded ? student.status.label : 'Belum Diabsen';
+    final icon = recorded ? student.status.icon : Icons.pending_outlined;
+    final badge = _AttendanceStatusPill(code: code, label: label, icon: icon);
+    final subtitle = recorded
+        ? (student.time.isEmpty
+              ? 'Status tercatat'
+              : 'Dicatat pukul ${student.time}')
+        : 'Belum diabsen';
+    final radius = BorderRadius.circular(16);
+
+    return Material(
+      color: c.su,
+      borderRadius: radius,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Container(
+          decoration: BoxDecoration(
+            borderRadius: radius,
+            border: Border.all(color: c.mi),
+          ),
+          padding: const EdgeInsets.all(12),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              // Di layar sempit badge turun ke bawah nama agar nama panjang
+              // tetap mendapat lebar penuh.
+              final compact = constraints.maxWidth < 300;
+              return Row(
+                children: [
+                  Avatar(name: student.name, size: 44, fontSize: 14),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(student.name, style: context.styleBold),
+                        const SizedBox(height: 2),
+                        Text(
+                          subtitle,
+                          style: context.styleCaption.copyWith(color: c.st),
+                        ),
+                        if (compact) ...[const SizedBox(height: 8), badge],
+                      ],
+                    ),
+                  ),
+                  if (!compact) ...[const SizedBox(width: 8), badge],
+                  const SizedBox(width: 4),
+                  Icon(Icons.chevron_right_rounded, color: c.st, size: 20),
+                ],
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _AttendanceStatusPill extends StatelessWidget {
+  const _AttendanceStatusPill({
+    required this.code,
+    required this.label,
+    required this.icon,
+  });
+
+  final String code;
+  final String label;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = _attendanceCategoryColor(context.colors, code);
+    final foreground = _onAttendanceCategoryColor(color);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+      decoration: BoxDecoration(
+        color: color,
+        borderRadius: BorderRadius.circular(99),
+      ),
       child: Row(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Avatar(name: student.name, size: 42, fontSize: 13),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  student.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: context.styleBold,
-                ),
-                Text(
-                  student.isAttendanceRecorded
-                      ? (student.time.isEmpty
-                            ? 'Status tercatat'
-                            : 'Dicatat pukul ${student.time}')
-                      : 'Belum diabsen',
-                  style: context.styleCaption,
-                ),
-              ],
+          Icon(icon, size: 13, color: foreground),
+          const SizedBox(width: 4),
+          Text(
+            label,
+            maxLines: 1,
+            style: context.styleBadge.copyWith(
+              color: foreground,
+              fontWeight: FontWeight.w700,
             ),
           ),
-          const SizedBox(width: 8),
-          student.isAttendanceRecorded
-              ? StatusBadge.attendance(student.status)
-              : const StatusBadge(label: 'Belum Diabsen'),
-          const SizedBox(width: 4),
-          Icon(Icons.chevron_right_rounded, color: context.colors.st, size: 19),
         ],
       ),
-    ),
-  );
+    );
+  }
 }
+
+const _attendanceLateColor = Color(0xFFDD8B4A);
+const _attendanceAlpaColor = Color(0xFFA98BE0);
+
+Color _attendanceCategoryColor(AppColors colors, String code) => switch (code) {
+  'all' => colors.primary,
+  'unrecorded' => colors.info,
+  'H' => colors.success,
+  'T' => _attendanceLateColor,
+  'I' => colors.amber,
+  'S' => colors.danger,
+  'A' => _attendanceAlpaColor,
+  _ => colors.si,
+};
+
+Color _onAttendanceCategoryColor(Color color) =>
+    ThemeData.estimateBrightnessForColor(color) == Brightness.dark
+    ? Colors.white
+    : const Color(0xFF101D2B);
 
 class _HistoryRow extends StatelessWidget {
   const _HistoryRow({required this.item});
