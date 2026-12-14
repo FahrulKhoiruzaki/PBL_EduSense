@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/clock.dart';
 import '../../../core/formatters.dart';
 import '../../../core/theme.dart';
+import '../../../core/theme_preference.dart';
+import '../../../widgets/school_logo.dart';
 import '../../../widgets/app_overlays.dart';
 import '../../../widgets/async_body.dart';
 import '../../../widgets/avatar.dart';
@@ -12,17 +14,23 @@ import '../../../widgets/status_badge.dart';
 import '../data/admin_models.dart';
 import '../providers/admin_providers.dart';
 import '../widgets/admin_dialogs.dart';
+import 'academic_periods_screen.dart';
+import 'academic_reports_screen.dart';
 import 'account_management_screen.dart';
 import 'activity_log_screen.dart';
 import 'admin_dashboard_screen.dart';
 import 'admin_settings_screen.dart';
 import 'class_management_screen.dart';
+import 'classification_admin_screen.dart';
+import 'lesson_schedule_admin_screen.dart';
 import 'cms_faq_contact_screen.dart';
 import 'cms_facilities_activities_screen.dart';
 import 'cms_home_text_screen.dart';
 import 'cms_posts_screen.dart';
 import 'calendar_admin_screen.dart';
 import 'class_info_admin_screen.dart';
+import 'grade_components_screen.dart';
+import 'subjects_screen.dart';
 
 const _desktopBreakpoint = 900.0;
 
@@ -57,6 +65,8 @@ class AdminMainLayout extends ConsumerWidget {
 
         Widget sidebar({required bool inDrawer}) => AdminSidebar(
           active: menu,
+          inDrawer: inDrawer,
+          onClose: inDrawer ? () => Navigator.of(context).pop() : null,
           onSelect: (m) {
             if (inDrawer) Navigator.of(context).pop();
             ref.read(activeMenuProvider.notifier).select(m);
@@ -98,11 +108,19 @@ class AdminSidebar extends StatefulWidget {
     required this.active,
     required this.onSelect,
     required this.onLogout,
+    this.inDrawer = false,
+    this.onClose,
   });
 
   final AdminMenu active;
   final ValueChanged<AdminMenu> onSelect;
   final VoidCallback onLogout;
+
+  /// True saat sidebar tampil di dalam Drawer (mode sempit): tombol tutup
+  /// eksplisit ditampilkan agar pengguna punya cara lain menutup selain
+  /// menyentuh area gelap di luar drawer.
+  final bool inDrawer;
+  final VoidCallback? onClose;
 
   @override
   State<AdminSidebar> createState() => _AdminSidebarState();
@@ -124,7 +142,7 @@ class _AdminSidebarState extends State<AdminSidebar> {
     final active = widget.active;
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: c.su,
+        color: AppColors.darkCardStart,
         border: Border(right: BorderSide(color: c.mi)),
       ),
       child: Padding(
@@ -132,7 +150,20 @@ class _AdminSidebarState extends State<AdminSidebar> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Padding(padding: EdgeInsets.fromLTRB(8, 0, 8, 16), child: _Logo()),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 0, 8, 16),
+              child: Row(
+                children: [
+                  const Expanded(child: _Logo()),
+                  if (widget.inDrawer && widget.onClose != null)
+                    IconButton(
+                      tooltip: 'Tutup menu',
+                      icon: const Icon(Icons.close, color: AppColors.onDarkCard),
+                      onPressed: widget.onClose,
+                    ),
+                ],
+              ),
+            ),
             Expanded(
               child: SingleChildScrollView(
                 child: Column(
@@ -203,6 +234,10 @@ class _SidebarGroup extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.colors;
     final marked = containsActive && !expanded;
+    final foreground = marked ? c.onPrimary : AppColors.onDarkCardMuted;
+    final duration = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 180);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -213,32 +248,32 @@ class _SidebarGroup extends StatelessWidget {
             expanded: expanded,
             label: label,
             child: Material(
-              color: marked ? c.mi : Colors.transparent,
+              color: marked ? c.primary : Colors.transparent,
               borderRadius: BorderRadius.circular(10),
               clipBehavior: Clip.antiAlias,
               child: InkWell(
                 onTap: onToggle,
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 40),
+                  constraints: const BoxConstraints(minHeight: kMinInteractiveDimension),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                     child: Row(
                       children: [
-                        Icon(Icons.language, size: 20, color: containsActive ? c.ink : c.sl),
+                        Icon(Icons.language, size: 20, color: foreground),
                         const SizedBox(width: 12),
                         Expanded(
                           child: Text(
                             label,
                             style: context.styleMedium.copyWith(
-                              color: containsActive ? c.ink : c.sl,
+                              color: foreground,
                               fontWeight: containsActive ? FontWeight.w700 : null,
                             ),
                           ),
                         ),
                         AnimatedRotation(
                           turns: expanded ? 0.5 : 0,
-                          duration: const Duration(milliseconds: 180),
-                          child: Icon(Icons.keyboard_arrow_down, size: 20, color: c.sl),
+                          duration: duration,
+                          child: Icon(Icons.keyboard_arrow_down, size: 20, color: foreground),
                         ),
                       ],
                     ),
@@ -249,7 +284,7 @@ class _SidebarGroup extends StatelessWidget {
           ),
         ),
         AnimatedSize(
-          duration: const Duration(milliseconds: 180),
+          duration: duration,
           curve: Curves.easeOut,
           alignment: Alignment.topCenter,
           child: expanded
@@ -268,34 +303,14 @@ class _Logo extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        Container(
-          width: 34,
-          height: 34,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(9),
-            gradient: const LinearGradient(
-              begin: Alignment(-0.34, -0.94),
-              end: Alignment(0.34, 0.94),
-              colors: [AppColors.darkCardStart, AppColors.darkCardEnd],
-            ),
-          ),
-          child: Text(
-            '02',
-            style: context.styleBadge.copyWith(
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
-              color: AppColors.onDarkCard,
-            ),
-          ),
-        ),
+        const SchoolLogoMark(height: 38),
         const SizedBox(width: 10),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Panel Admin', style: context.styleBold),
-              Text('SDN 02 Pakunden', style: context.styleCaption),
+              Text('Panel Admin', style: context.styleBold.copyWith(color: AppColors.onDarkCard)),
+              Text('SDN 02 Pakunden', style: context.styleCaption.copyWith(color: AppColors.onDarkCardMuted)),
             ],
           ),
         ),
@@ -326,17 +341,17 @@ class _SidebarItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    final foreground = selected ? c.su : c.sl;
+    final foreground = selected ? c.onPrimary : AppColors.onDarkCardMuted;
     return Padding(
       padding: EdgeInsets.only(bottom: 2, left: indent),
       child: Material(
-        color: selected ? c.ink : Colors.transparent,
+        color: selected ? c.primary : Colors.transparent,
         borderRadius: BorderRadius.circular(10),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 40),
+            constraints: const BoxConstraints(minHeight: kMinInteractiveDimension),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               child: Row(
@@ -378,6 +393,7 @@ class _NarrowBar extends ConsumerWidget {
               onPressed: () => Scaffold.of(context).openDrawer(),
             ),
             Expanded(child: Text(menu.label, style: context.styleBold)),
+            const ThemeMenuButton(),
             IconButton(
               tooltip: 'Pengaturan',
               icon: const Icon(Icons.settings_outlined),
@@ -400,8 +416,15 @@ class _AdminContent extends ConsumerWidget {
     final menu = ref.watch(activeMenuProvider);
     final classCode = ref.watch(selectedClassCodeProvider);
 
-    // Layar Kelola Website memuat datanya sendiri; tidak ikut gagal bila dataset akun gagal dimuat.
+    // Layar Kelola Website dan layar akademik memuat datanya sendiri; tidak ikut gagal bila
+    // dataset akun gagal dimuat.
     final website = switch (menu) {
+      AdminMenu.periode => const AcademicPeriodsScreen(),
+      AdminMenu.mapel => const SubjectsScreen(),
+      AdminMenu.jadwal => const LessonScheduleAdminScreen(),
+      AdminMenu.komponen => const GradeComponentsScreen(),
+      AdminMenu.klasifikasi => const ClassificationAdminScreen(),
+      AdminMenu.laporan => const AcademicReportsScreen(),
       AdminMenu.webTeks => const CmsHomeTextScreen(),
       AdminMenu.webBerita => const CmsPostsScreen(),
       AdminMenu.webFasilitas => const CmsFacilitiesActivitiesScreen(),
@@ -468,6 +491,7 @@ class _TopBar extends ConsumerWidget {
           const SizedBox(width: 8),
           Avatar(name: name),
           const SizedBox(width: 4),
+          const ThemeMenuButton(),
           IconButton(
             tooltip: 'Pengaturan',
             icon: const Icon(Icons.settings_outlined, size: 22),
@@ -484,6 +508,12 @@ extension AdminMenuIcon on AdminMenu {
   IconData get icon => switch (this) {
     AdminMenu.dashboard => Icons.dashboard_outlined,
     AdminMenu.kelas => Icons.school_outlined,
+    AdminMenu.periode => Icons.date_range_outlined,
+    AdminMenu.mapel => Icons.menu_book_outlined,
+    AdminMenu.jadwal => Icons.schedule_outlined,
+    AdminMenu.komponen => Icons.fact_check_outlined,
+    AdminMenu.klasifikasi => Icons.bar_chart_outlined,
+    AdminMenu.laporan => Icons.insights_outlined,
     AdminMenu.akun => Icons.people_outline,
     AdminMenu.log => Icons.history,
     AdminMenu.pengaturan => Icons.settings_outlined,

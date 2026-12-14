@@ -26,6 +26,7 @@ class AdminSettingsScreen extends ConsumerStatefulWidget {
 class _AdminSettingsScreenState extends ConsumerState<AdminSettingsScreen> {
   late String _year = ref.read(adminDatasetProvider).academicYear;
   late final _lateLimit = TextEditingController(text: ref.read(adminDatasetProvider).lateLimit);
+  late final _startTime = TextEditingController(text: ref.read(adminDatasetProvider).startTime);
   final _oldPassword = TextEditingController();
   final _newPassword = TextEditingController();
   final _repeatPassword = TextEditingController();
@@ -39,6 +40,7 @@ class _AdminSettingsScreenState extends ConsumerState<AdminSettingsScreen> {
   @override
   void dispose() {
     _lateLimit.dispose();
+    _startTime.dispose();
     _oldPassword.dispose();
     _newPassword.dispose();
     _repeatPassword.dispose();
@@ -50,7 +52,11 @@ class _AdminSettingsScreenState extends ConsumerState<AdminSettingsScreen> {
     final done = await guardAdmin(() async {
       await ref
           .read(adminDataProvider.notifier)
-          .saveSettings(academicYear: _year, lateLimit: _lateLimit.text.trim());
+          .saveSettings(
+            academicYear: _year,
+            lateLimit: _lateLimit.text.trim(),
+            startTime: _startTime.text.trim(),
+          );
       return true;
     });
     if (!mounted) return;
@@ -126,13 +132,15 @@ class _AdminSettingsScreenState extends ConsumerState<AdminSettingsScreen> {
   @override
   Widget build(BuildContext context) {
     ref.listen(
-      adminDatasetProvider.select((d) => (d.academicYear, d.lateLimit)),
+      adminDatasetProvider.select((d) => (d.academicYear, d.lateLimit, d.startTime)),
       (_, next) => setState(() {
         _year = next.$1;
         _lateLimit.text = next.$2;
+        _startTime.text = next.$3;
       }),
     );
     final years = academicYearOptions(_year);
+    final activePeriod = ref.watch(adminDatasetProvider.select((d) => d.activePeriod));
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -143,13 +151,26 @@ class _AdminSettingsScreenState extends ConsumerState<AdminSettingsScreen> {
           equalHeight: false,
           children: [
             _card('Data sekolah', [
-              LabeledDropdown<String>(
-                key: ValueKey(_year),
-                label: 'Tahun ajaran',
-                value: years.contains(_year) ? _year : years[1],
-                items: years,
-                itemLabel: (v) => v,
-                onChanged: (v) => _year = v,
+              if (activePeriod != null) ...[
+                const FieldLabel('Tahun ajaran'),
+                Text(_year, style: context.styleBold),
+                Text(
+                  'Mengikuti periode aktif ($activePeriod). Ubah lewat menu Periode Akademik.',
+                  style: context.styleAdminCaption,
+                ),
+              ] else
+                LabeledDropdown<String>(
+                  key: ValueKey(_year),
+                  label: 'Tahun ajaran',
+                  value: years.contains(_year) ? _year : years[1],
+                  items: years,
+                  itemLabel: (v) => v,
+                  onChanged: (v) => _year = v,
+                ),
+              LabeledField(
+                label: 'Jam mulai absen',
+                controller: _startTime,
+                hint: 'Contoh: 06:30 (kosongkan = tanpa batas)',
               ),
               LabeledField(
                 label: 'Batas jam terlambat',

@@ -1,45 +1,45 @@
 import 'package:flutter/material.dart';
 
 import '../core/theme.dart';
+import 'school_logo.dart';
 
 class SidebarLogo extends StatelessWidget {
-  const SidebarLogo({super.key, required this.title, this.subtitle});
+  const SidebarLogo({
+    super.key,
+    required this.title,
+    this.subtitle,
+    this.onNavy = false,
+  });
 
   final String title;
   final String? subtitle;
+  final bool onNavy;
 
   @override
   Widget build(BuildContext context) {
     return Row(
       children: [
-        Container(
-          width: 34,
-          height: 34,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(9),
-            gradient: const LinearGradient(
-              begin: Alignment(-0.34, -0.94),
-              end: Alignment(0.34, 0.94),
-              colors: [AppColors.darkCardStart, AppColors.darkCardEnd],
-            ),
-          ),
-          child: Text(
-            '02',
-            style: context.styleBadge.copyWith(
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
-              color: AppColors.onDarkCard,
-            ),
-          ),
-        ),
+        const SchoolLogoMark(height: 38),
         const SizedBox(width: 10),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(title, style: context.styleBold),
-              if (subtitle != null) Text(subtitle!, style: context.styleCaption),
+              Text(
+                title,
+                style: context.styleBold.copyWith(
+                  color: onNavy ? AppColors.onDarkCard : context.colors.ink,
+                ),
+              ),
+              if (subtitle != null)
+                Text(
+                  subtitle!,
+                  style: context.styleCaption.copyWith(
+                    color: onNavy
+                        ? AppColors.onDarkCardMuted
+                        : context.colors.st,
+                  ),
+                ),
             ],
           ),
         ),
@@ -66,20 +66,24 @@ class SidebarItem extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 4),
       child: Material(
-        color: selected ? c.ink : Colors.transparent,
+        color: selected ? c.primarySoft : Colors.transparent,
         borderRadius: BorderRadius.circular(10),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 42),
+            constraints: const BoxConstraints(
+              minHeight: kMinInteractiveDimension,
+            ),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12),
               child: Align(
                 alignment: Alignment.centerLeft,
                 child: Text(
                   label,
-                  style: context.styleMedium.copyWith(color: selected ? c.su : c.sl),
+                  style: context.styleMedium.copyWith(
+                    color: selected ? c.ink : AppColors.onDarkCardMuted,
+                  ),
                 ),
               ),
             ),
@@ -91,7 +95,12 @@ class SidebarItem extends StatelessWidget {
 }
 
 class SidebarPanel extends StatelessWidget {
-  const SidebarPanel({super.key, required this.logo, required this.top, required this.bottom});
+  const SidebarPanel({
+    super.key,
+    required this.logo,
+    required this.top,
+    required this.bottom,
+  });
 
   final Widget logo;
   final List<Widget> top;
@@ -102,7 +111,7 @@ class SidebarPanel extends StatelessWidget {
     final c = context.colors;
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: c.su,
+        color: AppColors.darkCardStart,
         border: Border(right: BorderSide(color: c.mi)),
       ),
       child: Padding(
@@ -110,7 +119,10 @@ class SidebarPanel extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Padding(padding: const EdgeInsets.fromLTRB(8, 0, 8, 16), child: logo),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 0, 8, 16),
+              child: logo,
+            ),
             ...top,
             const Spacer(),
             ...bottom,

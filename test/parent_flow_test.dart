@@ -1,9 +1,9 @@
-import 'package:aplikasi_guru/core/network/api_exception.dart';
-import 'package:aplikasi_guru/features/orang_tua/providers/parent_providers.dart';
-import 'package:aplikasi_guru/features/orang_tua/screens/parent_main_layout.dart';
-import 'package:aplikasi_guru/models/app_models.dart';
-import 'package:aplikasi_guru/repositories/parent_repository.dart';
-import 'package:aplikasi_guru/widgets/sidebar_parts.dart';
+import 'package:edu_sense/core/network/api_exception.dart';
+import 'package:edu_sense/features/orang_tua/providers/parent_providers.dart';
+import 'package:edu_sense/features/orang_tua/screens/parent_main_layout.dart';
+import 'package:edu_sense/models/app_models.dart';
+import 'package:edu_sense/repositories/parent_repository.dart';
+import 'package:edu_sense/widgets/sidebar_parts.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -52,15 +52,44 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.text('Aisyah Rizky · Kelas 2A').last);
     await t.pumpAndSettle();
-    expect(container.read(selectedKidIndexProvider), 1);
+    expect(container.read(selectedKidProvider).nama, 'Aisyah Rizky');
+    expect(container.read(selectedKidIdProvider), 2);
     expect(find.text('90'), findsOneWidget);
 
+    await t.ensureVisible(find.text('Lihat Statistik'));
+    await t.pumpAndSettle();
     await t.tap(find.text('Lihat Statistik'));
     await t.pumpAndSettle();
     expect(find.text('Riwayat klasifikasi'), findsOneWidget);
+    // Anak kedua (Aisyah) belum punya titik tren: grafik anak pertama tidak boleh ikut tampil.
+    expect(find.textContaining('Terbaru: 82'), findsNothing);
+    expect(find.text('Belum ada nilai Literasi periode ini.'), findsOneWidget);
     await t.tap(find.text('Bulan ini'));
     await t.pumpAndSettle();
     expect(container.read(statsPeriodProvider), StatsPeriod.bulan);
+    expect(errors, isEmpty);
+  });
+
+  testWidgets('kid identity survives reordering; changing child closes the old grade detail', (t) async {
+    final repo = FakeParentRepository();
+    final container = await _boot(t, repo);
+    await _tab(t, 'Nilai');
+    await t.tap(find.text('Literasi · Ulangan Harian 3'));
+    await t.pumpAndSettle();
+    expect(find.text('Detail Nilai'), findsOneWidget);
+    final firstChild = repo.children.removeAt(0);
+    repo.children.add(firstChild);
+    container.invalidate(anakListProvider);
+    await t.pumpAndSettle();
+    expect(container.read(selectedKidProvider).id, firstChild.id);
+    expect(find.text('Detail Nilai'), findsOneWidget);
+    await t.tap(find.byType(DropdownButton<int>));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Aisyah Rizky · Kelas 2A').last);
+    await t.pumpAndSettle();
+    expect(container.read(selectedKidProvider).id, 2);
+    expect(container.read(selectedGradeIdProvider), isNull);
+    expect(find.text('Detail Nilai'), findsNothing);
     expect(errors, isEmpty);
   });
 
@@ -140,6 +169,8 @@ void main() {
     expect(find.text('Literasi 85'), findsOneWidget);
     expect(find.text('6 Okt 2026 · Nilai'), findsOneWidget);
 
+    await t.ensureVisible(find.text('Klasifikasi').first);
+    await t.pumpAndSettle();
     await t.tap(find.text('Klasifikasi').first);
     await t.pumpAndSettle();
     expect(find.text('Literasi 85'), findsNothing);
@@ -156,6 +187,8 @@ void main() {
     expect(find.text('Bu Rina'), findsOneWidget);
     expect(find.text('2026/2027'), findsOneWidget);
 
+    await t.ensureVisible(find.text('Data tidak sesuai? Hubungi sekolah via WhatsApp'));
+    await t.pumpAndSettle();
     await t.tap(find.text('Data tidak sesuai? Hubungi sekolah via WhatsApp'));
     await t.pump();
     expect(find.text('Membuka WhatsApp…'), findsOneWidget);

@@ -42,17 +42,23 @@ class _CustomButtonState extends State<CustomButton> {
     final c = context.colors;
     final enabled = widget.onPressed != null;
 
-    final (Color? background, Color foreground, Color? border) =
-        switch (widget.variant) {
-      ButtonVariant.primary => widget.onDark
-          ? (AppColors.onDarkCard, AppColors.darkCardEnd, null)
-          : (c.ink, c.su, null),
-      ButtonVariant.secondary => (c.mi, c.ink, null),
-      ButtonVariant.outline => widget.onDark
-          ? (null, AppColors.onDarkCard, const Color(0xFF6B6E75))
-          : (widget.surfaceFill ? c.su : null, c.ink, c.si),
-      ButtonVariant.danger => (c.danger, Colors.white, null),
+    final (
+      Color? background,
+      Color foreground,
+      Color? border,
+    ) = switch (widget.variant) {
+      ButtonVariant.primary =>
+        widget.onDark
+            ? (AppColors.onDarkCard, AppColors.darkCardEnd, null)
+            : (c.primary, c.onPrimary, null),
+      ButtonVariant.secondary => (c.primarySoft, c.ink, null),
+      ButtonVariant.outline =>
+        widget.onDark
+            ? (null, AppColors.onDarkCard, AppColors.onDarkCardBorder)
+            : (widget.surfaceFill ? c.su : null, c.ink, c.si),
+      ButtonVariant.danger => (c.danger, Theme.of(context).colorScheme.onError, null),
     };
+    const radius = 10.0;
 
     final label = Text(
       widget.label,
@@ -77,27 +83,39 @@ class _CustomButtonState extends State<CustomButton> {
     );
 
     final button = AnimatedScale(
-      scale: _pressed ? 0.98 : 1,
-      duration: const Duration(milliseconds: 120),
+      scale: _pressed && !MediaQuery.disableAnimationsOf(context) ? 0.98 : 1,
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 120),
       child: Opacity(
         opacity: enabled ? 1 : 0.5,
         child: Material(
-          color: background ?? Colors.transparent,
-          clipBehavior: Clip.antiAlias,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(10),
-            side: border == null ? BorderSide.none : BorderSide(color: border),
-          ),
-          child: InkWell(
-            onTap: widget.onPressed,
-            onTapDown: (_) => _setPressed(true),
-            onTapUp: (_) => _setPressed(false),
-            onTapCancel: () => _setPressed(false),
-            child: ConstrainedBox(
-              constraints: BoxConstraints(minHeight: widget.compact ? 36 : 44),
-              child: Padding(
-                padding: EdgeInsets.symmetric(horizontal: widget.compact ? 12 : 16),
-                child: Center(widthFactor: 1, child: content),
+          color: Colors.transparent,
+          child: Ink(
+            decoration: BoxDecoration(
+              color: background,
+              borderRadius: BorderRadius.circular(radius),
+              border: border == null ? null : Border.all(color: border),
+            ),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(radius),
+              onTap: widget.onPressed,
+              onTapDown: (_) => _setPressed(true),
+              onTapUp: (_) => _setPressed(false),
+              onTapCancel: () => _setPressed(false),
+              child: ConstrainedBox(
+                constraints: Theme.of(context).materialTapTargetSize == MaterialTapTargetSize.padded
+                    ? const BoxConstraints(
+                        minWidth: kMinInteractiveDimension,
+                        minHeight: kMinInteractiveDimension,
+                      )
+                    : BoxConstraints(minHeight: widget.compact ? 36 : 44),
+                child: Padding(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: widget.compact ? 12 : 16,
+                  ),
+                  child: Center(widthFactor: 1, child: content),
+                ),
               ),
             ),
           ),

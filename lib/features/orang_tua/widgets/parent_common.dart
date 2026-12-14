@@ -88,7 +88,7 @@ class ParentLineChart extends StatelessWidget {
             painter: _LineChartPainter(
               values: values,
               height: height,
-              line: c.ink,
+              line: c.primary,
               surface: c.su,
               baseline: c.si,
             ),
@@ -213,7 +213,7 @@ class TimelineItem extends StatelessWidget {
             child: Container(
               width: 9,
               height: 9,
-              decoration: BoxDecoration(color: c.ink, shape: BoxShape.circle),
+              decoration: BoxDecoration(color: c.accent, shape: BoxShape.circle),
             ),
           ),
           Column(
@@ -270,35 +270,43 @@ class KidSelector extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final c = context.colors;
     final kids = ref.watch(anakListProvider).value ?? const <Anak>[];
-    final index = ref.watch(selectedKidIndexProvider);
     if (kids.isEmpty) return const SizedBox.shrink();
+    final selected = ref.watch(selectedKidProvider);
 
     return Semantics(
       label: 'Pilih anak',
-      child: Container(
-        height: 44,
-        padding: const EdgeInsets.only(left: 16, right: 8),
-        decoration: ShapeDecoration(
-          color: c.su,
-          shape: StadiumBorder(side: BorderSide(color: c.si)),
-        ),
-        child: DropdownButtonHideUnderline(
-          child: DropdownButton<int>(
-            value: math.min(index, kids.length - 1),
-            dropdownColor: c.su,
-            borderRadius: BorderRadius.circular(12),
-            icon: const Icon(Icons.keyboard_arrow_down, size: 20),
-            style: context.styleBold.copyWith(fontWeight: FontWeight.w600),
-            items: [
-              for (var i = 0; i < kids.length; i++)
-                DropdownMenuItem(
-                  value: i,
-                  child: Text('${kids[i].nama} · Kelas ${kids[i].kelas}'),
-                ),
-            ],
-            onChanged: (v) {
-              if (v != null) ref.read(selectedKidIndexProvider.notifier).select(v);
-            },
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 280),
+        child: Container(
+          height: 44,
+          padding: const EdgeInsets.only(left: 16, right: 8),
+          decoration: ShapeDecoration(
+            color: c.su,
+            shape: StadiumBorder(side: BorderSide(color: c.si)),
+          ),
+          child: DropdownButtonHideUnderline(
+            child: DropdownButton<int>(
+              value: selected.id,
+              isExpanded: true,
+              dropdownColor: c.su,
+              borderRadius: BorderRadius.circular(12),
+              icon: const Icon(Icons.keyboard_arrow_down, size: 20),
+              style: context.styleBold.copyWith(fontWeight: FontWeight.w600),
+              items: [
+                for (final kid in kids)
+                  DropdownMenuItem(
+                    value: kid.id,
+                    child: Text(
+                      '${kid.nama} · Kelas ${kid.kelas}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+              ],
+              onChanged: (v) {
+                if (v != null) ref.read(selectedKidIdProvider.notifier).select(v);
+              },
+            ),
           ),
         ),
       ),
