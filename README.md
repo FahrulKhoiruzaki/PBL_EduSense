@@ -46,6 +46,16 @@ createdb -U postgres edusense_dev
 ```
 Bila `createdb` tidak dikenali, buat database `edusense_dev` lewat pgAdmin.
 
+**Data siswa tim (opsional, supaya sama dengan data pengembang).** `seed` membuat siswa demo. Untuk
+memakai data yang sama dengan tim (Alfan, Yanuar, faiq nabil, fahrul di kelas 5A, lengkap dengan akun
+orang tua), jalankan setelah `seed`:
+```powershell
+.venv\Scripts\python.exe -m scripts.seed_tim --hapus-demo
+```
+Perintah ini **menghapus semua siswa demo** (beserta absensi dan nilainya), lalu menambahkan siswa tim.
+Tanpa `--hapus-demo`, siswa tim hanya ditambahkan. Data wajah tidak ikut repo; daftarkan wajah lewat
+aplikasi (wali kelas `rina@sdn02.test`). Akun guru dan admin demo tetap ada.
+
 > `init_db` aman diulang. **Jalankan lagi setiap kali `git pull` membawa migrasi baru** di
 > `backend/db/migrations/` (kalau terlewat, fitur terkait error, mis. Jadwal Pelajaran).
 
