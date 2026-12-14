@@ -510,7 +510,7 @@ class _FaceRecognitionScreenState extends ConsumerState<FaceRecognitionScreen>
                 'Absensi Kelas $classCode · ${formatDate(today)}',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: context.styleCaption.copyWith(color: colors.lavender),
+                style: context.styleCaption.copyWith(color: colors.secondaryInk),
               ),
             ],
           ),

@@ -70,6 +70,11 @@ flutter:
   # the material Icons class.
   uses-material-design: true
 
+  fonts:
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/Inter.ttf
+
   assets:
     # Model FaceNet TFLite (opsional; tanpa berkasnya aplikasi memakai server). Lihat assets/ml/README.md.
     - assets/ml/

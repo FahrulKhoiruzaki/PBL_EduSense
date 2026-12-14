@@ -129,7 +129,7 @@ class StatusBadge extends StatelessWidget {
             ? Border.all(color: Colors.transparent)
             : Border.all(
                 color: switch (variant) {
-                  BadgeVariant.cukup => c.lavender,
+                  BadgeVariant.cukup => c.secondaryInk,
                   BadgeVariant.perlu => c.amber,
                   _ => c.si,
                 },

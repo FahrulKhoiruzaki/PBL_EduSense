@@ -25,7 +25,7 @@ class ParentAttendanceScreen extends ConsumerWidget {
         const ParentTitle('Kehadiran'),
         const SizedBox(height: 14),
         AsyncBody<List<HariKehadiran>>(
-          value: ref.watch(attendanceRecordsProvider),
+          value: ref.watch(attendanceRecordsProvider).unwrapPrevious(),
           onRetry: () => ref.invalidate(attendanceRecordsProvider),
           builder: (records) =>
               records.isEmpty ? const EmptyState('Belum ada data kehadiran.') : const _Content(),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/theme.dart';
+import '../../../core/theme_preference.dart';
 import '../../../models/app_models.dart';
 import '../../web_auth/data/web_auth_models.dart';
 import '../../web_auth/screens/web_login_screen.dart';
@@ -16,9 +17,8 @@ class NativeRoleSelectionScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Scaffold(
-      backgroundColor: isDark ? c.fo : const Color(0xFFF3F4F6),
+      backgroundColor: c.fo,
       body: SafeArea(
         child: LayoutBuilder(
           builder: (context, constraints) => SingleChildScrollView(
@@ -48,8 +48,9 @@ class NativeRoleSelectionScreen extends StatelessWidget {
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        const Align(alignment: Alignment.centerRight, child: ThemeMenuButton()),
                         const _NativeLogo(),
-                        const SizedBox(height: 24),
+                        const SizedBox(height: 20),
                         const _RoleCard(
                           icon: Icons.menu_book_outlined,
                           title: 'Guru Mapel',
@@ -194,8 +195,7 @@ class _RoleCardState extends State<_RoleCard> {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final radius = BorderRadius.circular(18);
+    final radius = BorderRadius.circular(12);
     final shape = RoundedRectangleBorder(
       borderRadius: radius,
       side: BorderSide(color: c.mi.withValues(alpha: 0.65)),
@@ -221,7 +221,7 @@ class _RoleCardState extends State<_RoleCard> {
             ],
           ),
           child: Material(
-            color: isDark ? c.su : Colors.white,
+            color: c.su,
             shape: shape,
             clipBehavior: Clip.antiAlias,
             child: InkWell(

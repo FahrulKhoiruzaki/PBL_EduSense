@@ -131,12 +131,18 @@ class AdminDashboardScreen extends ConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Kick('Aktivitas terbaru', bottom: 0),
-                  LinkText('Lihat semua', onTap: () => nav.select(AdminMenu.log)),
-                ],
+              SizedBox(
+                width: double.infinity,
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 12,
+                  runSpacing: 4,
+                  children: [
+                    const Kick('Aktivitas terbaru', bottom: 0),
+                    LinkText('Lihat semua', onTap: () => nav.select(AdminMenu.log)),
+                  ],
+                ),
               ),
               const SizedBox(height: 6),
               RowList(children: [for (final entry in log.take(6)) LogRow(entry)]),

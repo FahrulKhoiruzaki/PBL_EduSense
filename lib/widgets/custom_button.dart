@@ -56,13 +56,9 @@ class _CustomButtonState extends State<CustomButton> {
         widget.onDark
             ? (null, AppColors.onDarkCard, AppColors.onDarkCardBorder)
             : (widget.surfaceFill ? c.su : null, c.ink, c.si),
-      ButtonVariant.danger => (c.danger, c.su, null),
+      ButtonVariant.danger => (c.danger, Theme.of(context).colorScheme.onError, null),
     };
-    final isGuruDark =
-        c.primary == AppColors.guruMapelDark.primary && !widget.onDark;
-    final isGradientPrimary =
-        isGuruDark && widget.variant == ButtonVariant.primary;
-    final radius = isGuruDark ? 12.0 : 10.0;
+    const radius = 10.0;
 
     final label = Text(
       widget.label,
@@ -87,33 +83,19 @@ class _CustomButtonState extends State<CustomButton> {
     );
 
     final button = AnimatedScale(
-      scale: _pressed ? 0.98 : 1,
-      duration: const Duration(milliseconds: 120),
+      scale: _pressed && !MediaQuery.disableAnimationsOf(context) ? 0.98 : 1,
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 120),
       child: Opacity(
         opacity: enabled ? 1 : 0.5,
         child: Material(
           color: Colors.transparent,
           child: Ink(
             decoration: BoxDecoration(
-              color: isGradientPrimary ? null : background,
-              gradient: isGradientPrimary
-                  ? LinearGradient(
-                      begin: Alignment.centerLeft,
-                      end: Alignment.centerRight,
-                      colors: [c.primary, c.accent],
-                    )
-                  : null,
+              color: background,
               borderRadius: BorderRadius.circular(radius),
               border: border == null ? null : Border.all(color: border),
-              boxShadow: isGradientPrimary
-                  ? [
-                      BoxShadow(
-                        color: c.primary.withAlpha(55),
-                        blurRadius: 14,
-                        offset: const Offset(0, 5),
-                      ),
-                    ]
-                  : null,
             ),
             child: InkWell(
               borderRadius: BorderRadius.circular(radius),
@@ -122,9 +104,12 @@ class _CustomButtonState extends State<CustomButton> {
               onTapUp: (_) => _setPressed(false),
               onTapCancel: () => _setPressed(false),
               child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  minHeight: widget.compact ? 36 : (isGuruDark ? 46 : 44),
-                ),
+                constraints: Theme.of(context).materialTapTargetSize == MaterialTapTargetSize.padded
+                    ? const BoxConstraints(
+                        minWidth: kMinInteractiveDimension,
+                        minHeight: kMinInteractiveDimension,
+                      )
+                    : BoxConstraints(minHeight: widget.compact ? 36 : 44),
                 child: Padding(
                   padding: EdgeInsets.symmetric(
                     horizontal: widget.compact ? 12 : 16,

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../navigation/app_router.dart';
 import '../widgets/period_selector.dart';
+import '../widgets/student_target_view.dart' show StudentTarget;
 import 'batch_grades_screen.dart';
 import '../../../core/formatters.dart';
 import '../../../core/theme.dart';
@@ -232,9 +233,14 @@ class _GradeDetailScreenState extends ConsumerState<GradeDetailScreen> {
 void showGradeFormSheet(
   BuildContext context, {
   int? gradeId,
+  StudentTarget? target,
   bool openGradesAfter = false,
 }) {
-  final container = ProviderScope.containerOf(context);
+  final container = ProviderScope.containerOf(context, listen: false);
+  final String cls = target?.$1 ?? container.read(selectedClassProvider);
+  final periodId = container.read(selectedPeriodProvider);
+  final snapshot = container.read(classDataAsyncProvider(cls));
+  final resolvedPeriodId = periodId ?? (!snapshot.isLoading && !snapshot.hasError ? snapshot.value?.period?.id : null);
   if (container.read(isWaliProvider)) {
     AppToast.show('Wali Kelas hanya dapat melihat.');
     return;
@@ -242,7 +248,13 @@ void showGradeFormSheet(
 
   showAppSheet<bool>(
     context,
-    builder: (_) => _GradeFormLoader(gradeId: gradeId),
+    builder: (_) => _GradeForm(
+      classCode: cls,
+      selectedPeriodId: periodId,
+      initialPeriodId: resolvedPeriodId,
+      studentId: target?.$2,
+      gradeId: gradeId,
+    ),
   ).then((saved) {
     if (saved == true && openGradesAfter && context.mounted) {
       pushPage(context, const GradesScreen());
@@ -250,110 +262,79 @@ void showGradeFormSheet(
   });
 }
 
-/// Memuat mapel dan komponen yang boleh dinilai guru sebelum menampilkan form.
-class _GradeFormLoader extends ConsumerWidget {
-  const _GradeFormLoader({this.gradeId});
-
-  final int? gradeId;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final cls = ref.watch(selectedClassProvider);
-    final subjects = ref.watch(classSubjectsProvider(cls));
-    final students = ref.watch(studentsProvider);
-
-    Widget closeOnly(String message) => Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(gradeId == null ? 'Tambah Nilai' : 'Edit Nilai', style: context.styleH2),
-            EmptyState(message),
-            CustomButton(
-              label: 'Tutup',
-              variant: ButtonVariant.outline,
-              expanded: true,
-              onPressed: () => Navigator.of(context).pop(),
-            ),
-          ],
-        );
-
-    return subjects.when(
-      loading: () => const LoadingList(count: 3, height: 56),
-      error: (e, _) => ErrorRetry(
-        error: e,
-        onRetry: () => ref.invalidate(classSubjectsProvider(cls)),
-      ),
-      data: (list) {
-        final inputtable = [
-          for (final s in list)
-            if (s.canInput && s.activeComponents.isNotEmpty) s,
-        ];
-        if (students.isEmpty) return closeOnly('Belum ada siswa di kelas ini.');
-        if (inputtable.isEmpty) {
-          return closeOnly(
-            list.any((s) => s.canInput)
-                ? 'Komponen penilaian untuk mapel Anda pada periode ini belum ditetapkan admin.'
-                : 'Anda belum ditugaskan mengajar mata pelajaran di kelas ini. Hubungi admin sekolah.',
-          );
-        }
-        return _GradeForm(gradeId: gradeId, subjects: inputtable);
-      },
-    );
-  }
-}
+// Jangan meminta "periode aktif" untuk kedua kalinya: komponen harus berasal
+// dari ID periode yang diselesaikan oleh respons detail kelas.
+final _formSubjects = FutureProvider.autoDispose.family<List<ClassSubject>, (String, int)>((ref, key) {
+  return ref.watch(guruRepositoryProvider).fetchClassSubjects(key.$1, periodId: key.$2);
+});
 
 class _GradeForm extends ConsumerStatefulWidget {
-  const _GradeForm({this.gradeId, required this.subjects});
+  const _GradeForm({required this.classCode, required this.selectedPeriodId,
+      required this.initialPeriodId, this.studentId, this.gradeId});
 
+  final String classCode;
+  final int? selectedPeriodId;
+  final int? initialPeriodId;
+  final int? studentId;
   final int? gradeId;
-  final List<ClassSubject> subjects;
 
   @override
   ConsumerState<_GradeForm> createState() => _GradeFormState();
 }
 
 class _GradeFormState extends ConsumerState<_GradeForm> {
-  late final List<Student> _students = ref.read(studentsProvider);
-  late final GradeEntry? _existing = ref
-      .read(gradesProvider)
-      .where((g) => g.id == widget.gradeId)
-      .firstOrNull;
-  late final AcademicPeriod? _period = ref.read(currentClassDataProvider).period;
-
-  late int _studentId = _students.any((s) => s.id == _existing?.studentId)
-      ? _existing!.studentId
-      : _students.first.id;
-  late int _subjectId = widget.subjects.any((s) => s.id == _existing?.subjectId)
-      ? _existing!.subjectId!
-      : widget.subjects.first.id;
-  late int _componentId = _initialComponent();
-  late DateTime _date = _initialDate();
-  late final _value = TextEditingController(text: _existing?.value.toString() ?? '');
-  late final _assessment = TextEditingController(
-    text: _existing == null || _existing.assessment == _existing.componentName
-        ? ''
-        : _existing.assessment,
-  );
-  late final _note = TextEditingController(text: _existing?.note ?? '');
-  late final _dateText = TextEditingController(text: formatDate(_date));
-
+  late int? _periodId = widget.initialPeriodId;
+  int? _studentId;
+  late int _subjectId;
+  late int _componentId;
+  late DateTime _date;
+  final _value = TextEditingController();
+  final _assessment = TextEditingController();
+  final _note = TextEditingController();
+  final _dateText = TextEditingController();
   String? _valueError;
   var _saving = false;
 
-  ClassSubject get _subject => widget.subjects.firstWhere((s) => s.id == _subjectId);
-
-  int _initialComponent() {
-    final components = _subject.activeComponents;
-    return components.any((c) => c.id == _existing?.componentId)
-        ? _existing!.componentId!
-        : components.first.id;
+  void _startDraft(int studentId, AcademicPeriod period, List<ClassSubject> subjects, GradeEntry? existing) {
+    _studentId = studentId;
+    final subject = subjects.where((s) => s.id == existing?.subjectId).firstOrNull ?? subjects.first;
+    _subjectId = subject.id;
+    final components = subject.activeComponents;
+    _componentId = (components.where((c) => c.id == existing?.componentId).firstOrNull ?? components.first).id;
+    final DateTime day = existing?.date ?? ref.read(todayProvider);
+    _date = period.contains(day) ? day : (day.isBefore(period.start) ? period.start : period.end);
+    _dateText.text = formatDate(_date);
+    _value.text = existing?.value.toString() ?? '';
+    _assessment.text = existing == null || existing.assessment == existing.componentName ? '' : existing.assessment;
+    _note.text = existing?.note ?? '';
   }
 
-  DateTime _initialDate() {
-    final DateTime day = _existing?.date ?? ref.read(todayProvider);
-    final p = _period;
-    if (p == null || p.contains(day)) return day;
-    return day.isBefore(p.start) ? p.start : p.end;
+  static const _changed = 'Kelas, periode, atau akses telah berubah. Buka kembali form nilai.';
+
+  String? _targetError(ClassData data, int? studentId) {
+    if (data.period?.id != _periodId) return _changed;
+    if (widget.gradeId != null && !data.grades.any((g) =>
+        g.id == widget.gradeId && (studentId == null || g.studentId == studentId))) {
+      return 'Nilai tidak ditemukan di kelas dan periode ini.';
+    }
+    if (studentId != null && !data.students.any((s) => s.id == studentId)) {
+      return 'Siswa tidak ditemukan di kelas ini.';
+    }
+    return null;
   }
+
+  bool _componentAvailable(List<ClassSubject> subjects) => subjects.any((s) =>
+      s.id == _subjectId && s.canInput && s.activeComponents.any((c) => c.id == _componentId));
+
+  Widget _closeOnly(String message) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(widget.gradeId == null ? 'Tambah Nilai' : 'Edit Nilai', style: context.styleH2),
+      EmptyState(message),
+      CustomButton(label: 'Tutup', variant: ButtonVariant.outline, expanded: true,
+          onPressed: () => Navigator.of(context).pop()),
+    ],
+  );
 
   @override
   void dispose() {
@@ -364,14 +345,14 @@ class _GradeFormState extends ConsumerState<_GradeForm> {
     super.dispose();
   }
 
-  Future<void> _pickDate() async {
+  Future<void> _pickDate(AcademicPeriod period) async {
     final picked = await showDatePicker(
       context: context,
       initialDate: _date,
-      firstDate: _period?.start ?? DateTime(2020),
-      lastDate: _period?.end ?? DateTime(2100),
+      firstDate: period.start,
+      lastDate: period.end,
     );
-    if (picked == null) return;
+    if (!mounted || picked == null) return;
     setState(() {
       _date = picked;
       _dateText.text = formatDate(picked);
@@ -379,6 +360,7 @@ class _GradeFormState extends ConsumerState<_GradeForm> {
   }
 
   Future<void> _save() async {
+    if (!mounted || _saving) return;
     final raw = _value.text.trim();
     final value = int.tryParse(raw);
     setState(() {
@@ -390,11 +372,29 @@ class _GradeFormState extends ConsumerState<_GradeForm> {
     });
     if (_valueError != null) return;
 
-    final cls = ref.read(selectedClassProvider);
+    final cls = widget.classCode;
+    final periodId = _periodId;
+    final studentId = _studentId;
+    if (ref.read(selectedClassProvider) != cls || ref.read(selectedPeriodProvider) != widget.selectedPeriodId ||
+        ref.read(isWaliProvider) || periodId == null || studentId == null) {
+      AppToast.show(_changed);
+      return;
+    }
+    // Re-read synchronously: a refresh or selection change can precede the next frame.
+    final state = ref.read(classDataAsyncProvider(cls));
+    final subjects = ref.read(_formSubjects((cls, periodId)));
+    final data = state.value;
+    if (state.isLoading || state.hasError || data == null || subjects.isLoading || subjects.hasError ||
+        !_componentAvailable(subjects.value ?? const []) || _targetError(data, studentId) != null ||
+        data.period?.contains(_date) != true) {
+      AppToast.show('Data penilaian berubah. Periksa kembali sebelum menyimpan.');
+      return;
+    }
     final notifier = ref.read(classDataAsyncProvider(cls).notifier);
-    final isEdit = _existing != null;
+    final gradeId = widget.gradeId;
+    final isEdit = gradeId != null;
     final input = GradeInput(
-      studentId: _studentId,
+      studentId: studentId,
       componentId: _componentId,
       assessment: _assessment.text.trim(),
       value: value!,
@@ -404,7 +404,7 @@ class _GradeFormState extends ConsumerState<_GradeForm> {
 
     setState(() => _saving = true);
     final error =
-        isEdit ? await notifier.updateGrade(_existing.id, input) : await notifier.addGrade(input);
+        gradeId != null ? await notifier.updateGrade(gradeId, input) : await notifier.addGrade(input);
     if (!mounted) return;
     if (error != null) {
       setState(() => _saving = false);
@@ -418,34 +418,70 @@ class _GradeFormState extends ConsumerState<_GradeForm> {
 
   @override
   Widget build(BuildContext context) {
-    final components = _subject.activeComponents;
+    final cls = widget.classCode;
+    if (ref.watch(selectedClassProvider) != cls || ref.watch(selectedPeriodProvider) != widget.selectedPeriodId ||
+        ref.watch(isWaliProvider)) {
+      return _closeOnly(_changed);
+    }
+    final classProvider = classDataAsyncProvider(cls);
+    final state = ref.watch(classProvider);
+    if (state.hasError) return ErrorRetry(error: state.error!, onRetry: () => ref.invalidate(classProvider));
+    final data = state.value;
+    if (state.isLoading || data == null) return const LoadingList(count: 3);
+    final period = data.period;
+    if (period == null) return _closeOnly('Periode akademik belum tersedia. Buka kembali form nilai.');
+    _periodId ??= period.id;
+    final existing = data.grades.where((g) => g.id == widget.gradeId).firstOrNull;
+    final studentId = _studentId ?? widget.studentId ?? existing?.studentId;
+    final targetError = _targetError(data, studentId);
+    if (targetError != null) return _closeOnly(targetError);
+    final students = data.students;
+    if (students.isEmpty) return _closeOnly('Belum ada siswa di kelas ini.');
+    final subjectProvider = _formSubjects((cls, period.id));
+    final subjectState = ref.watch(subjectProvider);
+    if (subjectState.hasError) return ErrorRetry(error: subjectState.error!, onRetry: () => ref.invalidate(subjectProvider));
+    if (subjectState.isLoading || !subjectState.hasValue) return const LoadingList(count: 3);
+    final all = subjectState.requireValue;
+    final subjects = all.where((s) => s.canInput && s.activeComponents.isNotEmpty).toList();
+    if (subjects.isEmpty) {
+      return _closeOnly(all.any((s) => s.canInput)
+          ? 'Komponen penilaian untuk mapel Anda pada periode ini belum ditetapkan admin.'
+          : 'Anda belum ditugaskan mengajar mata pelajaran di kelas ini. Hubungi admin sekolah.');
+    }
+    if (_studentId == null) _startDraft(studentId ?? students.first.id, period, subjects, existing);
+    if (!_componentAvailable(subjects)) return _closeOnly('Komponen penilaian berubah. Buka kembali form nilai.');
+    final components = subjects.firstWhere((s) => s.id == _subjectId).activeComponents;
     final component = components.firstWhere((c) => c.id == _componentId);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(_existing == null ? 'Tambah Nilai' : 'Edit Nilai', style: context.styleH2),
-        if (_existing?.isLegacy ?? false)
+        Text(existing == null ? 'Tambah Nilai' : 'Edit Nilai', style: context.styleH2),
+        Text('Kelas $cls · ${period.label}', style: context.styleCaption),
+        if (existing?.isLegacy ?? false)
           const InfoBanner(
             'Nilai ini data lama tanpa mata pelajaran. Pilih mapel dan komponennya untuk menyimpan.',
           ),
-        LabeledDropdown<int>(
-          label: 'Pilih siswa',
-          value: _studentId,
-          items: [for (final s in _students) s.id],
-          itemLabel: (id) => _students.firstWhere((s) => s.id == id).name,
-          onChanged: (v) => setState(() => _studentId = v),
-        ),
+        if (widget.studentId != null || widget.gradeId != null)
+          DetailRow(label: 'Siswa', value: students.firstWhere((s) => s.id == _studentId).name)
+        else
+          LabeledDropdown<int>(
+            label: 'Pilih siswa',
+            value: _studentId!,
+            items: [for (final s in students) s.id],
+            itemLabel: (id) => students.firstWhere((s) => s.id == id).name,
+            onChanged: (v) => setState(() => _studentId = v),
+          ),
         LabeledDropdown<int>(
           label: 'Mata pelajaran',
           value: _subjectId,
-          items: [for (final s in widget.subjects) s.id],
+          items: [for (final s in subjects) s.id],
           itemLabel: (id) {
-            final s = widget.subjects.firstWhere((s) => s.id == id);
+            final s = subjects.firstWhere((s) => s.id == id);
             return s.type == SubjectType.muatanLokal ? '${s.name} (Muatan Lokal)' : s.name;
           },
           onChanged: (v) => setState(() {
             _subjectId = v;
-            _componentId = _subject.activeComponents.first.id;
+            _componentId = subjects.firstWhere((s) => s.id == v).activeComponents.first.id;
           }),
         ),
         LabeledDropdown<int>(
@@ -480,15 +516,14 @@ class _GradeFormState extends ConsumerState<_GradeForm> {
           label: 'Tanggal',
           controller: _dateText,
           readOnly: true,
-          onTap: _pickDate,
+          onTap: () => _pickDate(period),
           suffixIcon: const Icon(Icons.calendar_today_outlined, size: 18),
         ),
-        if (_period != null)
-          Text(
-            'Tanggal harus di dalam ${_period.label} '
-            '(${formatDate(_period.start)} – ${formatDate(_period.end)}).',
-            style: context.styleCaption,
-          ),
+        Text(
+          'Tanggal harus di dalam ${period.label} '
+          '(${formatDate(period.start)} – ${formatDate(period.end)}).',
+          style: context.styleCaption,
+        ),
         LabeledField(label: 'Catatan', controller: _note, maxLines: 2),
         const SizedBox(height: 16),
         Row(
@@ -504,7 +539,7 @@ class _GradeFormState extends ConsumerState<_GradeForm> {
             const SizedBox(width: 8),
             Expanded(
               child: CustomButton(
-                label: 'Simpan Nilai',
+                label: _saving ? 'Menyimpan…' : 'Simpan Nilai',
                 expanded: true,
                 onPressed: _saving ? null : _save,
               ),

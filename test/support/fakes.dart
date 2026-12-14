@@ -986,8 +986,9 @@ class FakeAuthRepository implements AuthRepository {
 }
 
 class FakeGuruRepository implements GuruRepository {
-  final Map<String, ClassData> classes = {
+  late final Map<String, ClassData> classes = {
     '5A': ClassData(
+      period: periods.first,
       students: const [
         Student(
           id: 1,

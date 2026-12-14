@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/theme.dart';
+import '../../../core/theme_preference.dart';
 import '../../../models/app_models.dart';
 import '../../../widgets/custom_card.dart';
 import '../../../widgets/sidebar_parts.dart';
 import '../../guru/screens/login_screen.dart';
-import '../../website/screens/website_main_layout.dart';
 import '../../website/widgets/website_common.dart';
 import '../data/web_auth_models.dart';
 import '../navigation/web_auth_navigation.dart';
@@ -26,21 +26,26 @@ class WebRoleSelectionScreen extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const SidebarLogo(
-                  title: 'SDN 02 Pakunden',
-                  subtitle: 'Sistem informasi sekolah',
-                ),
-                SizedBox(height: narrow ? 36 : 64),
+                const Row(children: [
+                  Expanded(child: SidebarLogo(
+                    title: 'SDN 02 Pakunden',
+                    subtitle: 'Sistem informasi sekolah',
+                  )),
+                  ThemeMenuButton(),
+                ]),
+                SizedBox(height: narrow ? 16 : 28),
+                Divider(color: c.si, height: 1),
+                SizedBox(height: narrow ? 18 : 32),
                 Center(
                   child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 720),
+                    constraints: const BoxConstraints(maxWidth: 980),
                     child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
+                        Semantics(header: true, child: Text(
                           'Pilih aplikasi',
-                          textAlign: TextAlign.center,
-                          style: context.webH1,
-                        ),
+                          style: context.webPageTitle,
+                        )),
                         const SizedBox(height: 10),
                         Text(
                           'Pilih akses yang ingin Anda buka untuk melanjutkan.',
@@ -58,11 +63,7 @@ class WebRoleSelectionScreen extends StatelessWidget {
                         const SizedBox(height: 14),
                         Center(
                           child: TextButton.icon(
-                            onPressed: () => Navigator.of(context).push(
-                              MaterialPageRoute<void>(
-                                builder: (_) => const WebsiteMainLayout(),
-                              ),
-                            ),
+                            onPressed: () => Navigator.of(context).pop(),
                             style: TextButton.styleFrom(
                               foregroundColor: c.sl,
                               padding: const EdgeInsets.symmetric(
@@ -73,7 +74,7 @@ class WebRoleSelectionScreen extends StatelessWidget {
                                 borderRadius: BorderRadius.circular(10),
                               ),
                             ),
-                            icon: const Icon(Icons.public_outlined, size: 16),
+                            icon: const Icon(Icons.arrow_back, size: 16),
                             label: Text(
                               'Website Sekolah',
                               style: context.webSmallMuted.copyWith(

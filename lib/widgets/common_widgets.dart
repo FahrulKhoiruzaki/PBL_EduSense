@@ -35,22 +35,11 @@ class ScreenScaffold extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final hasBar = backBar || title != null;
-    final isGuruDark =
-        context.colors.primary == AppColors.guruMapelDark.primary;
     return Scaffold(
       body: SafeArea(
         bottom: false,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: isGuruDark
-                ? LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [context.colors.fo, context.colors.bg],
-                  )
-                : null,
-            color: isGuruDark ? null : context.colors.fo,
-          ),
+        child: ColoredBox(
+          color: context.colors.fo,
           child: ListView(
             padding: EdgeInsets.fromLTRB(
               16,
@@ -87,7 +76,6 @@ class ScreenBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = context.colors;
     return Padding(
       padding: EdgeInsets.only(bottom: bottom),
       child: Transform.translate(
@@ -105,13 +93,7 @@ class ScreenBar extends StatelessWidget {
                   title!,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: c.primary == AppColors.guruMapelDark.primary
-                      ? context.styleBold.copyWith(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                          color: c.ink,
-                        )
-                      : context.styleBold,
+                  style: context.styleBold,
                 ),
               ),
           ],
@@ -299,7 +281,6 @@ class FilterChips extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    final isGuruDark = c.primary == AppColors.guruMapelDark.primary;
     return Padding(
       padding: const EdgeInsets.only(top: 8, bottom: 12),
       child: SingleChildScrollView(
@@ -308,22 +289,18 @@ class FilterChips extends StatelessWidget {
           children: [
             for (final (value, label) in options) ...[
               Material(
-                color: selected == value
-                    ? c.primary
-                    : (isGuruDark ? c.su : c.mi),
-                shape: isGuruDark
-                    ? RoundedRectangleBorder(
-                        side: BorderSide(
-                          color: selected == value ? c.primary : c.si,
-                        ),
-                        borderRadius: BorderRadius.circular(99),
-                      )
-                    : const StadiumBorder(),
+                color: selected == value ? c.primary : c.su,
+                shape: StadiumBorder(side: BorderSide(color: selected == value ? c.primary : c.si)),
                 clipBehavior: Clip.antiAlias,
                 child: InkWell(
                   onTap: () => onSelected(value),
                   child: ConstrainedBox(
-                    constraints: const BoxConstraints(minHeight: 36),
+                    constraints: Theme.of(context).materialTapTargetSize == MaterialTapTargetSize.padded
+                        ? const BoxConstraints(
+                            minWidth: kMinInteractiveDimension,
+                            minHeight: kMinInteractiveDimension,
+                          )
+                        : const BoxConstraints(minHeight: 36),
                     child: Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 14),
                       child: Center(
@@ -374,15 +351,7 @@ class _SearchFieldState extends ConsumerState<SearchField> {
       style: context.styleBody,
       decoration: InputDecoration(
         hintText: widget.hint,
-        prefixIcon: context.colors.primary == AppColors.guruMapelDark.primary
-            ? const Icon(Icons.search)
-            : null,
-        border: context.colors.primary == AppColors.guruMapelDark.primary
-            ? OutlineInputBorder(
-                borderRadius: BorderRadius.circular(14),
-                borderSide: BorderSide(color: context.colors.si),
-              )
-            : null,
+        prefixIcon: const Icon(Icons.search),
       ),
       onChanged: (v) =>
           ref.read(searchQueryProvider(widget.scope).notifier).set(v),
@@ -481,7 +450,7 @@ class DistributionBar extends StatelessWidget {
     final c = context.colors;
     final fills = <Classification, Widget>{
       Classification.mahir: ColoredBox(color: c.primary),
-      Classification.cukup: ColoredBox(color: c.lavender),
+      Classification.cukup: ColoredBox(color: c.secondaryInk),
       Classification.perlu: CustomPaint(
         painter: StripePainter(
           base: c.amber.withAlpha(90),
@@ -758,7 +727,17 @@ class _SkeletonBlockState extends State<SkeletonBlock>
   late final AnimationController _controller = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 1200),
-  )..repeat();
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _controller.stop();
+    } else if (!_controller.isAnimating) {
+      _controller.repeat();
+    }
+  }
 
   @override
   void dispose() {
@@ -800,7 +779,7 @@ class ClassPill extends ConsumerWidget {
     final c = context.colors;
     final cls = ref.watch(selectedClassProvider);
     final info = ref.watch(classSummaryMapProvider)[cls];
-    if (c.primary != AppColors.guruMapelDark.primary) {
+    if (ref.watch(isWaliProvider)) {
       return Padding(
         padding: const EdgeInsets.only(bottom: 12),
         child: Align(

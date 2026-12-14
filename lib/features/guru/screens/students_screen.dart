@@ -46,7 +46,7 @@ class StudentsScreen extends ConsumerWidget {
                         ),
                         onTap: () => pushPage(
                           context,
-                          StudentDetailScreen(studentIndex: e.index),
+                          StudentDetailScreen(target: (cls, e.student.id)),
                         ),
                       ),
                   ],

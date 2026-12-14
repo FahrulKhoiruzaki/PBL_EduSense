@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../navigation/app_router.dart';
 import '../widgets/period_selector.dart';
+import '../widgets/student_target_view.dart';
+import '../../../models/app_models.dart';
 import '../../../core/theme.dart';
 import '../../../providers/app_providers.dart';
 import '../../../widgets/async_body.dart';
@@ -20,17 +22,21 @@ import 'history_screen.dart';
 ///
 /// Grafik perkembangan memakai [StudentDevelopmentSection] (riwayat sudah dibatasi server
 /// sesuai peran).
-class StudentDetailScreen extends ConsumerWidget {
-  const StudentDetailScreen({super.key, required this.studentIndex});
+class StudentDetailScreen extends StatelessWidget {
+  const StudentDetailScreen({super.key, required this.target});
 
-  final int studentIndex;
+  final StudentTarget target;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final cls = ref.watch(selectedClassProvider);
-    final s = ref.watch(studentsProvider)[studentIndex];
+  Widget build(BuildContext context) => StudentTargetView(
+    title: 'Detail Siswa', target: target,
+    builder: (ref, student) => _detail(context, ref, student),
+  );
+
+  Widget _detail(BuildContext context, WidgetRef ref, Student s) {
+    final cls = target.$1;
     final isWali = ref.watch(isWaliProvider);
-    final key = (cls, s.id);
+    final key = target;
 
     return ScreenScaffold(
       title: 'Detail Siswa',
@@ -89,7 +95,7 @@ class StudentDetailScreen extends ConsumerWidget {
                   label: 'Tambah Nilai',
                   variant: ButtonVariant.outline,
                   expanded: true,
-                  onPressed: () => showGradeFormSheet(context, openGradesAfter: true),
+                  onPressed: () => showGradeFormSheet(context, target: target, openGradesAfter: true),
                 ),
               ),
               const SizedBox(width: 8),
@@ -98,7 +104,7 @@ class StudentDetailScreen extends ConsumerWidget {
               child: CustomButton(
                 label: 'Riwayat Perkembangan',
                 expanded: true,
-                onPressed: () => pushPage(context, HistoryScreen(studentIndex: studentIndex)),
+                onPressed: () => pushPage(context, HistoryScreen(target: target)),
               ),
             ),
           ],

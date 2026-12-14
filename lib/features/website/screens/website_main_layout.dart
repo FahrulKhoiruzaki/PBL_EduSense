@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme.dart';
+import '../../../core/theme_preference.dart';
 import '../../../widgets/custom_button.dart';
 import '../../../widgets/sidebar_parts.dart';
+import '../../web_auth/screens/web_role_selection_screen.dart';
 import '../data/website_models.dart';
 import '../providers/website_providers.dart';
 import '../widgets/website_cards.dart';
@@ -20,6 +22,13 @@ import 'ppdb_section.dart';
 import 'profile_section.dart';
 
 const _wideBreakpoint = 1280.0;
+const _staffPortalLabel = 'Portal Guru, Wali & Admin';
+
+void _openStaffPortal(BuildContext context) {
+  Navigator.of(context).push(
+    MaterialPageRoute<void>(builder: (_) => const WebRoleSelectionScreen()),
+  );
+}
 
 class WebsiteMainLayout extends ConsumerStatefulWidget {
   const WebsiteMainLayout({super.key});
@@ -55,7 +64,8 @@ class _WebsiteMainLayoutState extends ConsumerState<WebsiteMainLayout> {
     ref.listen(newsDetailSlugProvider, (_, _) => _toTop());
     ref.listen(activityDetailSlugProvider, (_, _) => _toTop());
 
-    final wide = MediaQuery.sizeOf(context).width > _wideBreakpoint;
+    final wide = MediaQuery.sizeOf(context).width >= _wideBreakpoint &&
+        MediaQuery.textScalerOf(context).scale(14) <= 18;
     final narrow = isNarrow(context);
 
     final body = switch (nav) {
@@ -79,6 +89,8 @@ class _WebsiteMainLayoutState extends ConsumerState<WebsiteMainLayout> {
         key: _scaffoldKey,
         appBar: AppBar(
           automaticallyImplyLeading: false,
+          // The compact masthead already owns its drawer trigger.
+          actions: const [SizedBox.shrink()],
           toolbarHeight: 68,
           titleSpacing: 0,
           centerTitle: false,
@@ -102,12 +114,12 @@ class _WebsiteMainLayoutState extends ConsumerState<WebsiteMainLayout> {
             ? FloatingActionButton.extended(
                 heroTag: 'whatsapp-fab',
                 backgroundColor: c.primary,
-                foregroundColor: c.su,
+                foregroundColor: c.onPrimary,
                 elevation: 2,
                 onPressed: () => openWhatsApp(context, WhatsAppTopic.umum),
                 label: Text(
                   'WhatsApp',
-                  style: context.styleBold.copyWith(color: c.su, fontWeight: FontWeight.w600),
+                  style: context.styleBold.copyWith(color: c.onPrimary, fontWeight: FontWeight.w600),
                 ),
               )
             : null,
@@ -181,7 +193,15 @@ class _HeaderBar extends ConsumerWidget {
                       onPressed: () => openParentLogin(context),
                     ),
                     const SizedBox(width: 8),
+                    CustomButton(
+                      label: _staffPortalLabel,
+                      variant: ButtonVariant.outline,
+                      compact: true,
+                      onPressed: () => _openStaffPortal(context),
+                    ),
+                    const SizedBox(width: 8),
                     const WhatsAppButtonCompact(),
+                    const ThemeMenuButton(),
                   ],
                 )
               : Row(
@@ -279,6 +299,30 @@ class _NavDrawer extends ConsumerWidget {
                 ),
               ],
             ),
+            const Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: ThemeMenuButton(),
+            ),
+            const SizedBox(height: 16),
+            CustomButton(
+              label: 'Login Orang Tua',
+              variant: ButtonVariant.secondary,
+              expanded: true,
+              onPressed: () {
+                onClose();
+                openParentLogin(context);
+              },
+            ),
+            const SizedBox(height: 8),
+            CustomButton(
+              label: _staffPortalLabel,
+              variant: ButtonVariant.outline,
+              expanded: true,
+              onPressed: () {
+                onClose();
+                _openStaffPortal(context);
+              },
+            ),
             const SizedBox(height: 8),
             for (final item in WebsiteNav.values)
               InkWell(
@@ -302,16 +346,6 @@ class _NavDrawer extends ConsumerWidget {
                 ),
               ),
             const SizedBox(height: 20),
-            CustomButton(
-              label: 'Login Orang Tua',
-              variant: ButtonVariant.secondary,
-              expanded: true,
-              onPressed: () {
-                onClose();
-                openParentLogin(context);
-              },
-            ),
-            const SizedBox(height: 8),
             CustomButton(
               label: 'Hubungi Admin via WhatsApp',
               expanded: true,

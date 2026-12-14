@@ -52,7 +52,8 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.text('Aisyah Rizky · Kelas 2A').last);
     await t.pumpAndSettle();
-    expect(container.read(selectedKidIndexProvider), 1);
+    expect(container.read(selectedKidProvider).nama, 'Aisyah Rizky');
+    expect(container.read(selectedKidIdProvider), 2);
     expect(find.text('90'), findsOneWidget);
 
     await t.ensureVisible(find.text('Lihat Statistik'));
@@ -66,6 +67,29 @@ void main() {
     await t.tap(find.text('Bulan ini'));
     await t.pumpAndSettle();
     expect(container.read(statsPeriodProvider), StatsPeriod.bulan);
+    expect(errors, isEmpty);
+  });
+
+  testWidgets('kid identity survives reordering; changing child closes the old grade detail', (t) async {
+    final repo = FakeParentRepository();
+    final container = await _boot(t, repo);
+    await _tab(t, 'Nilai');
+    await t.tap(find.text('Literasi · Ulangan Harian 3'));
+    await t.pumpAndSettle();
+    expect(find.text('Detail Nilai'), findsOneWidget);
+    final firstChild = repo.children.removeAt(0);
+    repo.children.add(firstChild);
+    container.invalidate(anakListProvider);
+    await t.pumpAndSettle();
+    expect(container.read(selectedKidProvider).id, firstChild.id);
+    expect(find.text('Detail Nilai'), findsOneWidget);
+    await t.tap(find.byType(DropdownButton<int>));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Aisyah Rizky · Kelas 2A').last);
+    await t.pumpAndSettle();
+    expect(container.read(selectedKidProvider).id, 2);
+    expect(container.read(selectedGradeIdProvider), isNull);
+    expect(find.text('Detail Nilai'), findsNothing);
     expect(errors, isEmpty);
   });
 

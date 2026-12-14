@@ -1,7 +1,7 @@
 from datetime import date, datetime
 from decimal import Decimal
 
-from sqlalchemy import func, select
+from sqlalchemy import ColumnElement, func, select
 from sqlalchemy.orm import Session
 
 from app.models import Absensi, KomponenPenilaian, MataPelajaran, Nilai, PeriodeAkademik, Siswa
@@ -29,12 +29,14 @@ def round_int(value: float | Decimal | None) -> int:
     return round(float(value)) if value is not None else 0
 
 
-def _grade_weeks(db, student_ids, category, points, periode):
+def _grade_weeks(db, student_ids, category, points, periode, grade_filter=None):
     """(minggu, rata-rata mentah, jumlah nilai) terlama dulu; minggu tanpa nilai tidak ada."""
     week = func.date_trunc("week", Nilai.tanggal).label("week")
     stmt = select(week, func.avg(Nilai.nilai), func.count(Nilai.id)).where(
         Nilai.siswa_id.in_(student_ids), Nilai.kategori == category
     )
+    if grade_filter is not None:
+        stmt = stmt.where(grade_filter)
     rows = db.execute(grades_in(stmt, periode).group_by(week).order_by(week.desc()).limit(points)).all()
     return list(reversed(rows))
 
@@ -57,11 +59,12 @@ def weekly_grade_points(
     category: KategoriNilai,
     points: int,
     periode: PeriodeAkademik | None = None,
+    *, grade_filter: ColumnElement[bool] | None = None,
 ) -> list[TitikTrenOut]:
     """Rata-rata nilai per minggu; `tanggal` = Senin awal minggu."""
     return [
         TitikTrenOut(tanggal=_day(w), nilai=float(Decimal(avg).quantize(Decimal("0.01"))), jumlah=n)
-        for w, avg, n in _grade_weeks(db, student_ids, category, points, periode)
+        for w, avg, n in _grade_weeks(db, student_ids, category, points, periode, grade_filter)
     ]
 
 
@@ -92,11 +95,16 @@ def weekly_attendance_trend(
 
 
 def trend_points(
-    db: Session, student_ids: list[int], points: int, periode: PeriodeAkademik | None
+    db: Session, student_ids: list[int], points: int, periode: PeriodeAkademik | None,
+    *, grade_filter: ColumnElement[bool] | None = None,
 ) -> TitikTrenSetOut:
     return TitikTrenSetOut(
-        literasi=weekly_grade_points(db, student_ids, KategoriNilai.LITERASI, points, periode),
-        numerasi=weekly_grade_points(db, student_ids, KategoriNilai.NUMERASI, points, periode),
+        literasi=weekly_grade_points(
+            db, student_ids, KategoriNilai.LITERASI, points, periode, grade_filter=grade_filter
+        ),
+        numerasi=weekly_grade_points(
+            db, student_ids, KategoriNilai.NUMERASI, points, periode, grade_filter=grade_filter
+        ),
         kehadiran=weekly_attendance_points(db, student_ids, points, periode),
     )
 
@@ -106,7 +114,8 @@ def _day(value) -> date:
 
 
 def grade_rows(
-    db: Session, student_ids: list[int], limit: int, periode: PeriodeAkademik | None = None
+    db: Session, student_ids: list[int], limit: int, periode: PeriodeAkademik | None = None,
+    *, grade_filter: ColumnElement[bool] | None = None,
 ):
     """Nilai terbaru lebih dulu, dengan nilai sebelumnya di kolom `prev`.
 
@@ -122,6 +131,9 @@ def grade_rows(
         Nilai.tanggal, Nilai.catatan_guru, Nilai.periode_id, Nilai.mapel_id, Nilai.komponen_id,
         previous.label("prev"),
     ).where(Nilai.siswa_id.in_(student_ids))
+    # Wajib sebelum lag dan limit: nilai pembanding juga tunduk pada scope yang sama.
+    if grade_filter is not None:
+        stmt = stmt.where(grade_filter)
     with_previous = grades_in(stmt, periode).subquery()
     return db.execute(
         select(

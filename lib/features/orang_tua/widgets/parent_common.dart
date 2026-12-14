@@ -270,8 +270,8 @@ class KidSelector extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final c = context.colors;
     final kids = ref.watch(anakListProvider).value ?? const <Anak>[];
-    final index = ref.watch(selectedKidIndexProvider);
     if (kids.isEmpty) return const SizedBox.shrink();
+    final selected = ref.watch(selectedKidProvider);
 
     return Semantics(
       label: 'Pilih anak',
@@ -286,25 +286,25 @@ class KidSelector extends ConsumerWidget {
           ),
           child: DropdownButtonHideUnderline(
             child: DropdownButton<int>(
-              value: math.min(index, kids.length - 1),
+              value: selected.id,
               isExpanded: true,
               dropdownColor: c.su,
               borderRadius: BorderRadius.circular(12),
               icon: const Icon(Icons.keyboard_arrow_down, size: 20),
               style: context.styleBold.copyWith(fontWeight: FontWeight.w600),
               items: [
-                for (var i = 0; i < kids.length; i++)
+                for (final kid in kids)
                   DropdownMenuItem(
-                    value: i,
+                    value: kid.id,
                     child: Text(
-                      '${kids[i].nama} · Kelas ${kids[i].kelas}',
+                      '${kid.nama} · Kelas ${kid.kelas}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
               ],
               onChanged: (v) {
-                if (v != null) ref.read(selectedKidIndexProvider.notifier).select(v);
+                if (v != null) ref.read(selectedKidIdProvider.notifier).select(v);
               },
             ),
           ),

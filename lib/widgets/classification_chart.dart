@@ -88,7 +88,7 @@ Widget _fill(BuildContext context, Classification k) {
   final c = context.colors;
   return switch (k) {
     Classification.mahir => ColoredBox(color: c.primary),
-    Classification.cukup => ColoredBox(color: c.lavender),
+    Classification.cukup => ColoredBox(color: c.secondaryInk),
     Classification.perlu => CustomPaint(painter: StripePainter(base: c.amber.withAlpha(90), stripe: c.amber, period: 4)),
   };
 }

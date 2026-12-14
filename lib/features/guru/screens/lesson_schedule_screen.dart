@@ -403,7 +403,7 @@ class _ScheduleCard extends StatelessWidget {
                         child: Text(
                           '${schedule.startTime} – ${schedule.endTime}',
                           style: context.styleMedium.copyWith(
-                            color: colors.lavender,
+                            color: colors.secondaryInk,
                             fontWeight: FontWeight.w700,
                           ),
                         ),
@@ -469,7 +469,7 @@ class _StatusPill extends StatelessWidget {
     final colors = context.colors;
     final color = switch (status.kind) {
       _ScheduleStatusKind.ongoing => colors.success,
-      _ScheduleStatusKind.upcoming => colors.lavender,
+      _ScheduleStatusKind.upcoming => colors.secondaryInk,
       _ScheduleStatusKind.completed => colors.st,
     };
     final background = switch (status.kind) {

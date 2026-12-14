@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/value_state.dart';
@@ -54,25 +52,40 @@ final anakListProvider = FutureProvider<List<Anak>>(
   (ref) => ref.watch(parentRepositoryProvider).fetchChildren(),
 );
 
-class SelectedKidNotifier extends Notifier<int> {
+class SelectedKidNotifier extends Notifier<int?> {
   @override
-  int build() => 0;
+  int? build() {
+    ref.listen(anakListProvider, (_, next) {
+      final children = next.asData?.value;
+      if (children != null && !children.any((kid) => kid.id == state)) {
+        _switchTo(children.firstOrNull?.id);
+      }
+    });
+    return ref.read(anakListProvider).asData?.value.firstOrNull?.id;
+  }
 
-  void select(int index) {
-    state = index;
+  void select(int id) {
+    final children = ref.read(anakListProvider).value;
+    if (children != null && children.any((kid) => kid.id == id)) _switchTo(id);
+  }
+
+  void _switchTo(int? id) {
+    if (state == id) return;
+    state = id;
+    ref.invalidate(selectedGradeIdProvider);
     ref.invalidate(attendanceMonthProvider);
     ref.invalidate(attendanceDayProvider);
   }
 }
 
-final selectedKidIndexProvider =
-    NotifierProvider<SelectedKidNotifier, int>(SelectedKidNotifier.new);
+final selectedKidIdProvider =
+    NotifierProvider<SelectedKidNotifier, int?>(SelectedKidNotifier.new);
 
-/// Hanya boleh dibaca setelah [anakListProvider] berisi data (layar dibangun di dalam AsyncBody).
+/// Hanya dibaca ketika daftar anak dari akun saat ini sudah terisi.
 final selectedKidProvider = Provider<Anak>((ref) {
   final list = ref.watch(anakListProvider).requireValue;
-  final index = ref.watch(selectedKidIndexProvider);
-  return list[math.min(index, list.length - 1)];
+  final id = ref.watch(selectedKidIdProvider);
+  return list.firstWhere((kid) => kid.id == id, orElse: () => list.first);
 });
 
 final parentPeriodsProvider = FutureProvider<List<AcademicPeriod>>(

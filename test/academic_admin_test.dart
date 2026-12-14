@@ -115,6 +115,27 @@ Future<(ApiClient, _Recorder)> _client(Object? response) async {
 void main() {
   final errors = captureErrors();
 
+  testWidgets('theme switch stays reachable beside settings on desktop and phone', (t) async {
+    await _boot(t);
+    final menu = find.byTooltip('Tema: Sistem');
+    expect(menu, findsOneWidget);
+    await t.tap(menu);
+    await t.pumpAndSettle();
+    expect(find.text('Gelap'), findsOneWidget);
+    await t.tapAt(const Offset(4, 4));
+    await t.pumpAndSettle();
+    t.view.physicalSize = const Size(320, 720);
+    await t.pumpAndSettle();
+    expect(menu, findsOneWidget);
+    await t.tap(find.byTooltip('Buka menu'));
+    await t.pumpAndSettle();
+    expect(find.byTooltip('Tutup menu'), findsOneWidget);
+    await t.tap(find.byTooltip('Tutup menu'));
+    await t.pumpAndSettle();
+    expect(find.byTooltip('Pengaturan'), findsOneWidget);
+    expect(errors, isEmpty);
+  });
+
   group('repository contract', () {
     test('period, rule and component bodies match the API', () async {
       final (api, rec) = await _client({'id': 1});

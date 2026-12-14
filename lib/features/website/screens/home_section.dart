@@ -22,14 +22,8 @@ class HomeSection extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Container(
-          padding: const EdgeInsets.only(top: 72, bottom: 56),
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [c.su, c.fo],
-            ),
-          ),
+          padding: EdgeInsets.symmetric(vertical: isNarrow(context) ? 32 : 56),
+          color: c.fo,
           child: WebContainer(
             // WebContainer memusatkan anaknya dengan Center, sehingga Column menyusut selebar
             // anak terlebar lalu tampak di tengah. Lebar penuh menjaga tepi kiri sejajar dengan foto.

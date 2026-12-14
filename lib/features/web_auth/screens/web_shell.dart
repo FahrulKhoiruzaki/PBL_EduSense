@@ -9,16 +9,17 @@ import '../../guru/screens/login_screen.dart';
 import '../../guru/screens/main_layout.dart';
 import '../../orang_tua/providers/parent_providers.dart' as parent;
 import '../../orang_tua/screens/parent_main_layout.dart';
+import '../../website/screens/website_main_layout.dart';
 import '../data/web_auth_models.dart';
 import '../providers/web_session_provider.dart';
 import 'web_change_password_screen.dart';
-import 'web_role_selection_screen.dart';
 
 /// Memastikan data milik pengguna sebelumnya tidak terbawa ke sesi berikutnya.
 void _resetUserScopedState(WidgetRef ref) {
   ref.invalidate(parent.anakListProvider);
   ref.invalidate(parent.parentNotificationsProvider);
-  ref.invalidate(parent.selectedKidIndexProvider);
+  ref.invalidate(parent.selectedKidIdProvider);
+  ref.invalidate(parent.reportPeriodProvider);
   ref.invalidate(parent.activeTabProvider);
   ref.invalidate(parent.subPageProvider);
   ref.invalidate(parent.selectedGradeIdProvider);
@@ -87,7 +88,7 @@ class WebShell extends ConsumerWidget {
     }
 
     return switch (session.status) {
-      WebAuthStatus.signedOut => const WebRoleSelectionScreen(),
+      WebAuthStatus.signedOut => const WebsiteMainLayout(),
       WebAuthStatus.mustChangePassword => const WebChangePasswordScreen(),
       WebAuthStatus.signedIn => session.role == WebRole.admin
           ? AdminMainLayout(onLogout: logout)

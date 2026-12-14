@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/clock.dart';
 import '../../../core/formatters.dart';
 import '../../../core/theme.dart';
+import '../../../core/theme_preference.dart';
 import '../../../widgets/app_overlays.dart';
 import '../../../widgets/async_body.dart';
 import '../../../widgets/avatar.dart';
@@ -140,7 +141,7 @@ class _AdminSidebarState extends State<AdminSidebar> {
     final active = widget.active;
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: c.su,
+        color: AppColors.darkCardStart,
         border: Border(right: BorderSide(color: c.mi)),
       ),
       child: Padding(
@@ -156,7 +157,7 @@ class _AdminSidebarState extends State<AdminSidebar> {
                   if (widget.inDrawer && widget.onClose != null)
                     IconButton(
                       tooltip: 'Tutup menu',
-                      icon: const Icon(Icons.close),
+                      icon: const Icon(Icons.close, color: AppColors.onDarkCard),
                       onPressed: widget.onClose,
                     ),
                 ],
@@ -232,6 +233,10 @@ class _SidebarGroup extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.colors;
     final marked = containsActive && !expanded;
+    final foreground = marked ? c.onPrimary : AppColors.onDarkCardMuted;
+    final duration = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 180);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -242,32 +247,32 @@ class _SidebarGroup extends StatelessWidget {
             expanded: expanded,
             label: label,
             child: Material(
-              color: marked ? c.mi : Colors.transparent,
+              color: marked ? c.primary : Colors.transparent,
               borderRadius: BorderRadius.circular(10),
               clipBehavior: Clip.antiAlias,
               child: InkWell(
                 onTap: onToggle,
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 40),
+                  constraints: const BoxConstraints(minHeight: kMinInteractiveDimension),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                     child: Row(
                       children: [
-                        Icon(Icons.language, size: 20, color: containsActive ? c.primary : c.sl),
+                        Icon(Icons.language, size: 20, color: foreground),
                         const SizedBox(width: 12),
                         Expanded(
                           child: Text(
                             label,
                             style: context.styleMedium.copyWith(
-                              color: containsActive ? c.primary : c.sl,
+                              color: foreground,
                               fontWeight: containsActive ? FontWeight.w700 : null,
                             ),
                           ),
                         ),
                         AnimatedRotation(
                           turns: expanded ? 0.5 : 0,
-                          duration: const Duration(milliseconds: 180),
-                          child: Icon(Icons.keyboard_arrow_down, size: 20, color: c.sl),
+                          duration: duration,
+                          child: Icon(Icons.keyboard_arrow_down, size: 20, color: foreground),
                         ),
                       ],
                     ),
@@ -278,7 +283,7 @@ class _SidebarGroup extends StatelessWidget {
           ),
         ),
         AnimatedSize(
-          duration: const Duration(milliseconds: 180),
+          duration: duration,
           curve: Curves.easeOut,
           alignment: Alignment.topCenter,
           child: expanded
@@ -323,8 +328,8 @@ class _Logo extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Panel Admin', style: context.styleBold),
-              Text('SDN 02 Pakunden', style: context.styleCaption),
+              Text('Panel Admin', style: context.styleBold.copyWith(color: AppColors.onDarkCard)),
+              Text('SDN 02 Pakunden', style: context.styleCaption.copyWith(color: AppColors.onDarkCardMuted)),
             ],
           ),
         ),
@@ -355,7 +360,7 @@ class _SidebarItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    final foreground = selected ? c.onPrimary : c.sl;
+    final foreground = selected ? c.onPrimary : AppColors.onDarkCardMuted;
     return Padding(
       padding: EdgeInsets.only(bottom: 2, left: indent),
       child: Material(
@@ -365,7 +370,7 @@ class _SidebarItem extends StatelessWidget {
         child: InkWell(
           onTap: onTap,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 40),
+            constraints: const BoxConstraints(minHeight: kMinInteractiveDimension),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               child: Row(
@@ -407,6 +412,7 @@ class _NarrowBar extends ConsumerWidget {
               onPressed: () => Scaffold.of(context).openDrawer(),
             ),
             Expanded(child: Text(menu.label, style: context.styleBold)),
+            const ThemeMenuButton(),
             IconButton(
               tooltip: 'Pengaturan',
               icon: const Icon(Icons.settings_outlined),
@@ -504,6 +510,7 @@ class _TopBar extends ConsumerWidget {
           const SizedBox(width: 8),
           Avatar(name: name),
           const SizedBox(width: 4),
+          const ThemeMenuButton(),
           IconButton(
             tooltip: 'Pengaturan',
             icon: const Icon(Icons.settings_outlined, size: 22),

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/api_client.dart';
 import '../../../core/theme.dart';
+import '../../../core/theme_preference.dart';
 import '../../../models/app_models.dart';
 import '../../../providers/app_providers.dart';
 import '../../../widgets/app_overlays.dart';
@@ -19,15 +20,11 @@ class _Monogram extends StatelessWidget {
     return Container(
       width: 48,
       height: 48,
-      margin: const EdgeInsets.only(bottom: 24),
+      margin: const EdgeInsets.only(bottom: 12),
       alignment: Alignment.center,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(12),
-        gradient: const LinearGradient(
-          begin: Alignment(-0.34, -0.94),
-          end: Alignment(0.34, 0.94),
-          colors: [AppColors.darkCardStart, AppColors.darkCardEnd],
-        ),
+        color: AppColors.darkCardStart,
       ),
       child: Text(
         '02',
@@ -145,18 +142,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
-    if (!widget.allowRoleSwitch &&
-        _role == TeacherRole.guruMapel &&
-        context.colors.primary != AppColors.guruMapelDark.primary) {
-      return Theme(
-        data: AppTheme.guruMapelDark,
-        child: Builder(builder: _buildLoginBody),
-      );
-    }
-    return _buildLoginBody(context);
-  }
-
-  Widget _buildLoginBody(BuildContext context) {
     final c = context.colors;
     final notice = ref.watch(sessionProvider.select((s) => s.notice));
     return Scaffold(
@@ -167,9 +152,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 40, 16, 24),
               children: [
-                const Align(
-                  alignment: Alignment.centerLeft,
-                  child: _Monogram(),
+                const Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [_Monogram(), ThemeMenuButton()],
                 ),
                 Text(
                   widget.allowRoleSwitch
@@ -337,9 +323,10 @@ class ForgotPasswordScreen extends StatelessWidget {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 40, 16, 24),
               children: [
-                const Align(
-                  alignment: Alignment.centerLeft,
-                  child: _Monogram(),
+                const Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [_Monogram(), ThemeMenuButton()],
                 ),
                 Text('Lupa password', style: context.styleH1Small),
                 const SizedBox(height: 16),
@@ -436,9 +423,10 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 40, 16, 24),
               children: [
-                const Align(
-                  alignment: Alignment.centerLeft,
-                  child: _Monogram(),
+                const Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [_Monogram(), ThemeMenuButton()],
                 ),
                 Text('Ganti password', style: context.styleH1Small),
                 const SizedBox(height: 6),

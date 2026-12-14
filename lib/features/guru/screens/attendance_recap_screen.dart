@@ -456,7 +456,7 @@ class _RecapHeader extends StatelessWidget {
                 'Kelas $classCode · $periodLabel',
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: context.styleCaption.copyWith(color: colors.lavender),
+                style: context.styleCaption.copyWith(color: colors.secondaryInk),
               ),
             ],
           ),
