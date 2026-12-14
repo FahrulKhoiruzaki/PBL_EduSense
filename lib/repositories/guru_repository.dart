@@ -653,15 +653,22 @@ class ApiGuruRepository implements GuruRepository {
       for (final r in rows)
         if (_target(r['target'] as String?, (r['target_id'] as num?)?.toInt())
             case final target?)
-          ActivityItem(
-            title: r['judul'] as String,
-            when: relativeTime(
-              now,
-              DateTime.parse(r['created_at'] as String).toLocal(),
-            ),
-            target: target,
-          ),
+          _activity(r, now, target),
     ];
+  }
+
+  ActivityItem _activity(
+    Map<String, dynamic> r,
+    DateTime now,
+    NavTarget target,
+  ) {
+    final at = DateTime.parse(r['created_at'] as String).toLocal();
+    return ActivityItem(
+      title: r['judul'] as String,
+      when: relativeTime(now, at),
+      target: target,
+      at: at,
+    );
   }
 
   Map<String, dynamic> _gradeBody(GradeInput input) => {

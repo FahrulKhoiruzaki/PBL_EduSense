@@ -280,11 +280,16 @@ class ActivityItem {
     required this.title,
     required this.when,
     required this.target,
+    this.at,
   });
 
   final String title;
   final String when;
   final NavTarget target;
+
+  /// Waktu aktivitas dari `created_at` backend (dipakai filter periode).
+  /// Null untuk data lama yang belum memiliki timestamp.
+  final DateTime? at;
 }
 
 @immutable
