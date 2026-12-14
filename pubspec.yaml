@@ -78,6 +78,7 @@ flutter:
   assets:
     # Model FaceNet TFLite (opsional; tanpa berkasnya aplikasi memakai server). Lihat assets/ml/README.md.
     - assets/ml/
+    - assets/images/
 
   # To add assets to your application, add an assets section, like this:
   # assets:

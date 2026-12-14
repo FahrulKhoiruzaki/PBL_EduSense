@@ -5,6 +5,7 @@ import '../../../core/theme_preference.dart';
 import '../../../models/app_models.dart';
 import '../../web_auth/data/web_auth_models.dart';
 import '../../web_auth/screens/web_login_screen.dart';
+import '../../../widgets/school_logo.dart';
 import 'login_screen.dart';
 
 /// Entry point for the native app when no account is signed in.
@@ -93,19 +94,7 @@ class _NativeLogo extends StatelessWidget {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Container(
-          width: 56,
-          height: 56,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: c.primary,
-            borderRadius: BorderRadius.circular(16),
-          ),
-          child: Text(
-            '02',
-            style: context.styleH2.copyWith(color: c.onPrimary, fontSize: 22),
-          ),
-        ),
+        const SchoolLogoMark(height: 76),
         const SizedBox(height: 14),
         Text(
           'SDN 02 Pakunden',
