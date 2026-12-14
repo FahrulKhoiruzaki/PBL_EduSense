@@ -8,6 +8,7 @@ from . import (
     auth,
     guru,
     guru_face,
+    lesson_schedule,
     ortu,
     public,
 )
@@ -22,3 +23,4 @@ api_router.include_router(admin.router)
 api_router.include_router(admin_academic.router)
 api_router.include_router(admin_cms.router)
 api_router.include_router(admin_school_info.router)
+api_router.include_router(lesson_schedule.router)

@@ -283,3 +283,26 @@ class WajahSiswa(Base):
     created_at: Mapped[datetime] = _now()
 
     siswa: Mapped[Siswa] = relationship()
+
+
+class JadwalPelajaran(Base):
+    __tablename__ = "jadwal_pelajaran"
+
+    id: Mapped[int] = _pk()
+    kelas_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("kelas.id", ondelete="CASCADE"))
+    hari: Mapped[int] = mapped_column(SmallInteger)
+    jam_mulai: Mapped[time] = mapped_column(Time)
+    jam_selesai: Mapped[time] = mapped_column(Time)
+    mapel_id: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("mata_pelajaran.id", ondelete="RESTRICT")
+    )
+    guru_id: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("guru.id", ondelete="SET NULL")
+    )
+    ruangan: Mapped[str] = mapped_column(Text, server_default="")
+    created_at: Mapped[datetime] = _now()
+    updated_at: Mapped[datetime] = _now()
+
+    kelas: Mapped[Kelas] = relationship()
+    mapel: Mapped[MataPelajaran | None] = relationship()
+    guru: Mapped[Guru | None] = relationship()

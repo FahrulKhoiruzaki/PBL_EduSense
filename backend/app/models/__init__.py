@@ -17,6 +17,7 @@ from .content import (
 from .school import (
     Absensi,
     AturanKlasifikasi,
+    JadwalPelajaran,
     Kelas,
     KlasifikasiSiswa,
     KomponenPenilaian,
@@ -41,6 +42,7 @@ __all__ = [
     "Guru",
     "HalamanSitus",
     "InformasiKelas",
+    "JadwalPelajaran",
     "KalenderAkademik",
     "Kegiatan",
     "KegiatanFoto",

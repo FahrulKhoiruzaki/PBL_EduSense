@@ -109,6 +109,7 @@ void main() {
 
     expect(result, isA<FaceDuplicate>());
     expect((result as FaceDuplicate).time, '07:41');
+    expect(result.studentId, 7);
   });
 
   test('hasil "kelas_lain" becomes FaceOtherClass', () async {

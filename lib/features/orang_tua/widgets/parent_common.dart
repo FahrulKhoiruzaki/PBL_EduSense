@@ -275,30 +275,38 @@ class KidSelector extends ConsumerWidget {
 
     return Semantics(
       label: 'Pilih anak',
-      child: Container(
-        height: 44,
-        padding: const EdgeInsets.only(left: 16, right: 8),
-        decoration: ShapeDecoration(
-          color: c.su,
-          shape: StadiumBorder(side: BorderSide(color: c.si)),
-        ),
-        child: DropdownButtonHideUnderline(
-          child: DropdownButton<int>(
-            value: math.min(index, kids.length - 1),
-            dropdownColor: c.su,
-            borderRadius: BorderRadius.circular(12),
-            icon: const Icon(Icons.keyboard_arrow_down, size: 20),
-            style: context.styleBold.copyWith(fontWeight: FontWeight.w600),
-            items: [
-              for (var i = 0; i < kids.length; i++)
-                DropdownMenuItem(
-                  value: i,
-                  child: Text('${kids[i].nama} · Kelas ${kids[i].kelas}'),
-                ),
-            ],
-            onChanged: (v) {
-              if (v != null) ref.read(selectedKidIndexProvider.notifier).select(v);
-            },
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 280),
+        child: Container(
+          height: 44,
+          padding: const EdgeInsets.only(left: 16, right: 8),
+          decoration: ShapeDecoration(
+            color: c.su,
+            shape: StadiumBorder(side: BorderSide(color: c.si)),
+          ),
+          child: DropdownButtonHideUnderline(
+            child: DropdownButton<int>(
+              value: math.min(index, kids.length - 1),
+              isExpanded: true,
+              dropdownColor: c.su,
+              borderRadius: BorderRadius.circular(12),
+              icon: const Icon(Icons.keyboard_arrow_down, size: 20),
+              style: context.styleBold.copyWith(fontWeight: FontWeight.w600),
+              items: [
+                for (var i = 0; i < kids.length; i++)
+                  DropdownMenuItem(
+                    value: i,
+                    child: Text(
+                      '${kids[i].nama} · Kelas ${kids[i].kelas}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+              ],
+              onChanged: (v) {
+                if (v != null) ref.read(selectedKidIndexProvider.notifier).select(v);
+              },
+            ),
           ),
         ),
       ),

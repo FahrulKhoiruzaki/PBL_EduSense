@@ -5,6 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
+from app.core.errors import AppError
 from app.models import Absensi, PengaturanSekolah
 from app.models.base import MetodeInput, StatusAbsensi
 from app.services.notification_service import notify_parents_of_attendance
@@ -25,6 +26,14 @@ class AlreadyPresent:
 
 def get_late_limit(db: Session) -> time | None:
     return db.scalar(select(PengaturanSekolah.batas_jam_terlambat))
+
+
+def ensure_attendance_open(db: Session, now: datetime) -> None:
+    """Menolak pencatatan absensi hari ini sebelum jam mulai absen (bila diatur admin)."""
+    start = db.scalar(select(PengaturanSekolah.jam_mulai_absen))
+    if start is not None and now.time().replace(microsecond=0) < start:
+        message = f"Absensi baru dibuka pukul {start:%H:%M}."
+        raise AppError(409, message)
 
 
 def mark_present_by_face(

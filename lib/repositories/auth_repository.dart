@@ -5,7 +5,13 @@ import '../core/network/api_exception.dart';
 import '../models/app_models.dart';
 
 abstract interface class AuthRepository {
-  Future<AuthSession> login({required String email, required String password});
+  /// [remember] diteruskan dari centang "Ingat saya": true = token disimpan
+  /// di perangkat sehingga sesi pulih saat aplikasi dibuka kembali.
+  Future<AuthSession> login({
+    required String email,
+    required String password,
+    bool remember = true,
+  });
 
   Future<AuthSession?> restore();
 
@@ -28,14 +34,18 @@ class ApiAuthRepository implements AuthRepository {
   final ApiClient _api;
 
   @override
-  Future<AuthSession> login({required String email, required String password}) async {
+  Future<AuthSession> login({
+    required String email,
+    required String password,
+    bool remember = true,
+  }) async {
     final json = await _api.postObject(
       AuthPaths.login,
       body: {'email': email, 'password': password},
       authenticated: false,
     );
     final session = _parseSession(json, token: json['token'] as String);
-    await _api.tokens.write(session.token);
+    await _api.tokens.write(session.token, remember: remember);
     return session;
   }
 

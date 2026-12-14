@@ -482,11 +482,21 @@ def get_settings(db: Session) -> SettingsOut:
         tahun_ajaran=active.tahun_ajaran if active else row.tahun_ajaran,
         periode_aktif=active.label if active else None,
         batas_jam_terlambat=row.batas_jam_terlambat.strftime("%H:%M") if row.batas_jam_terlambat else None,
+        jam_mulai_absen=row.jam_mulai_absen.strftime("%H:%M") if row.jam_mulai_absen else None,
     )
 
 
-def save_settings(db: Session, actor: User, tahun_ajaran: str | None, late_limit: str | None) -> None:
+def save_settings(
+    db: Session,
+    actor: User,
+    tahun_ajaran: str | None,
+    late_limit: str | None,
+    start_time: str | None = None,
+) -> None:
     row = db.get(PengaturanSekolah, True)
+    if start_time and late_limit and time.fromisoformat(start_time) >= time.fromisoformat(late_limit):
+        message = "Jam mulai absen harus lebih awal dari batas jam terlambat."
+        raise AppError(422, message, errors={"jam_mulai_absen": message})
     active = periods.active_period(db)
     if tahun_ajaran is not None and active is not None and tahun_ajaran != active.tahun_ajaran:
         message = (
@@ -496,11 +506,13 @@ def save_settings(db: Session, actor: User, tahun_ajaran: str | None, late_limit
     if tahun_ajaran is not None and active is None:
         row.tahun_ajaran = tahun_ajaran
     row.batas_jam_terlambat = time.fromisoformat(late_limit) if late_limit else None
+    row.jam_mulai_absen = time.fromisoformat(start_time) if start_time else None
     log_service.record(
         db,
         actor,
         LogTipe.SISTEM,
         f"{log_service.actor_name(actor)} mengubah pengaturan sekolah: tahun ajaran {row.tahun_ajaran}, "
-        f"batas jam terlambat {late_limit or 'tidak ditentukan'}.",
+        f"batas jam terlambat {late_limit or 'tidak ditentukan'}, "
+        f"jam mulai absen {start_time or 'tidak ditentukan'}.",
     )
     db.commit()

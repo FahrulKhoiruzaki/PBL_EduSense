@@ -1,12 +1,16 @@
+import io
 from datetime import date, datetime, time
 from decimal import Decimal
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import pytest
+from openpyxl import load_workbook
 from sqlalchemy import select
 
-from app.models import Absensi, Notifikasi, Nilai
-from app.models.base import KategoriNilai, MetodeInput, StatusAbsensi, UserRole
+from app.models import Absensi, Nilai, Notifikasi
+from app.models.base import KategoriNilai, MetodeInput, StatusAbsensi
+from app.services import scan_log_service
 from app.services.guru_service import AUTO_ALPA_NOTE
 from tests.factories import (
     assign,
@@ -16,7 +20,6 @@ from tests.factories import (
     make_period,
     make_student,
     make_subject,
-    make_user,
 )
 from tests.test_auth import bearer, token_for
 
@@ -544,3 +547,144 @@ class TestActivities:
 
         assert client.get(f"{API}/activities", headers=auth("sari@contoh.id")).json() == []
         assert client.get(f"{API}/activities", headers=auth("rina@contoh.id")).json() != []
+
+
+class TestAttendanceRecapExport:
+    def recap(self, client, auth, kode="5A", guru="andi@contoh.id", **params):
+        return client.get(
+            f"{API}/classes/{kode}/attendance/recap-excel", params=params, headers=auth(guru)
+        )
+
+    def sheet(self, response) -> list[tuple]:
+        assert response.status_code == 200, response.text
+        workbook = load_workbook(io.BytesIO(response.content))
+        return list(workbook.active.iter_rows(values_only=True))
+
+    def test_lists_every_student_with_status_method_and_time(self, client, auth, school):
+        set_status(client, auth, school["ahmad"], "H", catatan="Dijemput ayah")
+
+        rows = self.sheet(self.recap(client, auth))
+
+        assert rows[0] == ("NIS", "Nama", "Status", "Waktu", "Metode", "Catatan")
+        assert rows[1] == (None, "Ahmad Rizky", "Hadir", "07:41", "Manual", "Dijemput ayah")
+        # Siswa yang belum diabsen tetap tercantum agar guru tahu siapa yang terlewat.
+        assert rows[2] == (None, "Siti Aulia", "Belum diabsen", None, None, None)
+
+    def test_face_recognition_scans_are_labelled_wajah(self, client, db, auth, school):
+        db.add(
+            Absensi(
+                siswa_id=school["ahmad"].id,
+                tanggal=TODAY,
+                status=StatusAbsensi.HADIR,
+                waktu=time(7, 30),
+                metode_input=MetodeInput.FACE_RECOGNITION,
+            )
+        )
+        db.commit()
+
+        assert self.sheet(self.recap(client, auth))[1][4] == "Wajah"
+
+    def test_the_tanggal_parameter_selects_another_day(self, client, db, auth, school):
+        db.add(
+            Absensi(
+                siswa_id=school["ahmad"].id,
+                tanggal=date(2026, 10, 7),
+                status=StatusAbsensi.TERLAMBAT,
+                waktu=time(7, 20),
+                metode_input=MetodeInput.FACE_RECOGNITION,
+            )
+        )
+        db.commit()
+
+        past = self.sheet(self.recap(client, auth, tanggal="2026-10-07"))
+        today = self.sheet(self.recap(client, auth))
+
+        assert past[1][:5] == (None, "Ahmad Rizky", "Terlambat", "07:20", "Wajah")
+        assert today[1][2] == "Belum diabsen"
+
+    def test_the_file_is_named_for_the_class_and_date(self, client, auth, school):
+        response = self.recap(client, auth)
+
+        assert response.headers["content-disposition"] == (
+            "attachment; filename=rekap_absensi_5A_2026-10-08.xlsx"
+        )
+
+    def test_wali_who_is_not_mapel_can_export(self, client, auth, school):
+        assert self.recap(client, auth, guru="rina@contoh.id").status_code == 200
+
+    def test_unrelated_guru_is_forbidden(self, client, auth, school):
+        assert self.recap(client, auth, guru="lain@contoh.id").status_code == 403
+
+    def test_requires_a_token(self, client, school):
+        response = client.get(f"{API}/classes/5A/attendance/recap-excel")
+
+        assert response.status_code == 401
+
+    # --- bagian=akurasi: log pemindaian kelas --------------------------------------------
+
+    def workbook(self, response):
+        assert response.status_code == 200, response.text
+        return load_workbook(io.BytesIO(response.content))
+
+    def log_scan(self, settings, *, hasil, nama="", kelas="5A", skor=None, uji=""):
+        scan_log_service.log_scan(
+            settings,
+            now=datetime(2026, 10, 8, 7, 41, 5, tzinfo=JKT),
+            hasil=hasil,
+            nama=nama,
+            kelas=kelas,
+            skor=skor,
+            sumber="vektor",
+            uji=uji,
+        )
+
+    def test_bagian_akurasi_lists_every_scan_of_the_class_across_dates(
+        self, client, auth, school, settings
+    ):
+        self.log_scan(settings, hasil="cocok", nama="Ahmad Rizky", skor=0.9809, uji="Ahmad Rizky")
+        self.log_scan(settings, hasil="tidak_dikenali", skor=0.412, uji="impostor")
+        # Kelas lain tidak boleh ikut masuk ke rekap akurasi 5A.
+        self.log_scan(settings, hasil="cocok", nama="Budi Santoso", kelas="5B", skor=0.91)
+
+        workbook = self.workbook(self.recap(client, auth, bagian="akurasi"))
+
+        assert workbook.sheetnames == ["Log Pemindaian"]
+        rows = list(workbook["Log Pemindaian"].iter_rows(values_only=True))
+        assert rows[0] == ("Tanggal", "Waktu", "Hasil", "Nama", "Skor", "Sumber", "Label Uji")
+        assert rows[1] == ("2026-10-08", "07:41:05", "cocok", "Ahmad Rizky", 0.9809, "vektor", "Ahmad Rizky")
+        assert rows[2] == ("2026-10-08", "07:41:05", "tidak_dikenali", None, 0.412, "vektor", "impostor")
+        assert len(rows) == 3
+
+    def test_akurasi_survives_a_missing_scan_log(self, client, auth, school, settings):
+        settings.media_dir = str(Path(settings.media_dir) / "tidak-ada")
+
+        workbook = self.workbook(self.recap(client, auth, bagian="akurasi"))
+
+        assert workbook.sheetnames == ["Log Pemindaian"]
+        rows = list(workbook["Log Pemindaian"].iter_rows(values_only=True))
+        assert rows == [("Tanggal", "Waktu", "Hasil", "Nama", "Skor", "Sumber", "Label Uji")]
+
+    def test_bagian_lengkap_keeps_attendance_sheet_and_adds_the_log_sheet(
+        self, client, auth, school, settings
+    ):
+        set_status(client, auth, school["ahmad"], "H")
+        self.log_scan(settings, hasil="cocok", nama="Ahmad Rizky", skor=0.98, uji="Ahmad Rizky")
+
+        response = self.recap(client, auth, bagian="lengkap")
+        workbook = self.workbook(response)
+
+        assert workbook.sheetnames == ["Rekap Absensi", "Log Pemindaian"]
+        assert list(workbook["Rekap Absensi"].iter_rows(values_only=True))[1][2] == "Hadir"
+        assert response.headers["content-disposition"] == (
+            "attachment; filename=rekap_lengkap_5A_2026-10-08.xlsx"
+        )
+
+    def test_bagian_akurasi_uses_its_own_filename(self, client, auth, school):
+        response = self.recap(client, auth, bagian="akurasi")
+
+        assert response.headers["content-disposition"] == (
+            "attachment; filename=rekap_akurasi_5A_2026-10-08.xlsx"
+        )
+
+    def test_unknown_bagian_is_rejected(self, client, auth, school):
+        assert self.recap(client, auth, bagian="semua").status_code == 422

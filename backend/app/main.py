@@ -1,5 +1,6 @@
 from contextlib import asynccontextmanager
 from datetime import datetime
+import logging
 from pathlib import Path
 
 from fastapi import FastAPI, Request
@@ -15,7 +16,9 @@ from app.core.config import Settings, get_settings
 from app.core.database import build_engine, build_session_factory
 from app.core.errors import AppError
 from app.services.media_service import MEDIA_URL_PREFIX
-from app.services.ml_service import FaceEmbedder, MockFaceEmbedder
+from app.services.ml_service import FaceEmbedder, build_embedder
+
+logger = logging.getLogger(__name__)
 
 API_PREFIX = "/api/v1"
 
@@ -59,7 +62,15 @@ def create_app(
     app.state.settings = settings
     app.state.session_factory = build_session_factory(engine)
     app.state.clock = lambda: datetime.now(settings.tzinfo)
-    app.state.embedder = embedder or MockFaceEmbedder()
+    app.state.embedder = embedder or build_embedder(settings.face_embedder)
+    if app.state.embedder.model_version == "mock-v0":
+        # Embedding mock dihitung dari isi berkas: dua foto orang yang sama tidak akan
+        # pernah cocok. Wajah yang terdaftar dengan versi mock juga tidak bisa dikenali
+        # oleh aplikasi yang mengirim embedding FaceNet dari HP.
+        logger.warning(
+            "FACE_EMBEDDER=mock: pengenalan wajah tidak berfungsi sungguhan. "
+            "Pasang requirements-ml.txt dan set FACE_EMBEDDER=facenet."
+        )
 
     app.add_middleware(
         CORSMiddleware,

@@ -13,6 +13,7 @@ enum AdminMenu {
   kelas('Struktur Kelas'),
   periode('Periode Akademik'),
   mapel('Mata Pelajaran'),
+  jadwal('Jadwal Pelajaran'),
   komponen('Komponen Penilaian'),
   klasifikasi('Klasifikasi Siswa'),
   laporan('Laporan Nilai & Grafik'),

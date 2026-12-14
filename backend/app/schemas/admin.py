@@ -46,6 +46,14 @@ def _optional_academic_year(value: str | None) -> str | None:
     return None if value is None else _academic_year(value)
 
 
+def _start_time(value: str | None) -> str | None:
+    if value is None:
+        return None
+    if not _TIME.match(value.strip()):
+        raise ValueError("Gunakan format jam seperti 06:30.")
+    return value.strip()[:5]
+
+
 def _late_limit(value: str | None) -> str | None:
     if value is None:
         return None
@@ -108,6 +116,9 @@ class SettingsIn(BaseModel):
     batas_jam_terlambat: Annotated[
         str | None, BeforeValidator(_blank_to_none), AfterValidator(_late_limit)
     ] = None
+    jam_mulai_absen: Annotated[
+        str | None, BeforeValidator(_blank_to_none), AfterValidator(_start_time)
+    ] = None
 
 
 class PasswordIn(BaseModel):
@@ -169,3 +180,4 @@ class SettingsOut(BaseModel):
     tahun_ajaran: str
     periode_aktif: str | None
     batas_jam_terlambat: str | None
+    jam_mulai_absen: str | None = None

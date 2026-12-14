@@ -67,9 +67,11 @@ class SessionNotifier extends Notifier<Session> {
     required String email,
     required String password,
     required TeacherRole role,
+    bool remember = true,
   }) async {
     try {
-      final result = await _auth.login(email: email, password: password);
+      final result =
+          await _auth.login(email: email, password: password, remember: remember);
       final classes = result.classesFor(role);
       if (classes.isEmpty) {
         await _auth.logout();
@@ -78,6 +80,11 @@ class SessionNotifier extends Notifier<Session> {
             : 'Akun ini belum ditugaskan sebagai guru mapel. Hubungi admin sekolah.';
       }
       _start(result, role, classes);
+      // Simpan email hanya untuk role yang benar-benar berhasil login, supaya
+      // prefill di layar login tidak mengisi email akun tanpa akses ke role itu.
+      await ref
+          .read(lastEmailStorageProvider)
+          .write('guru.${role.name}', email);
       return null;
     } on ApiException catch (e) {
       await ref.read(tokenStorageProvider).clear();
@@ -419,6 +426,22 @@ class ClassDataNotifier extends AsyncNotifier<ClassData> {
             note: note,
           ));
 
+  Future<String?> setStatuses(
+    Map<int, AttendanceStatus> statuses, {
+    Map<int, String> notes = const {},
+  }) =>
+      _guard(() async {
+        for (final entry in statuses.entries) {
+          await _repo.setAttendance(
+            classCode: classCode,
+            studentId: entry.key,
+            status: entry.value,
+            note: notes[entry.key] ?? '',
+          );
+        }
+        await _reload();
+      });
+
   Future<FaceScanResult> scanFace(Uint8List image) async {
     final result = await _repo.recognizeFace(classCode: classCode, image: image);
     if (result is FaceMatched) await _reload();
@@ -429,6 +452,27 @@ class ClassDataNotifier extends AsyncNotifier<ClassData> {
 
   Future<String?> addGrade(GradeInput input) =>
       _mutate(() => _repo.createGrade(classCode, input));
+
+  Future<String?> addGradesBatch(BatchGradeInput input) =>
+      _mutate(() => _repo.createGradesBatch(classCode, input));
+
+  Future<String?> importGradesExcel({
+    required int componentId,
+    required DateTime date,
+    required String assessment,
+    required String note,
+    required Uint8List fileBytes,
+    required String filename,
+  }) =>
+      _mutate(() => _repo.importGradesExcel(
+            classCode,
+            componentId: componentId,
+            date: date,
+            assessment: assessment,
+            note: note,
+            fileBytes: fileBytes,
+            filename: filename,
+          ));
 
   Future<String?> updateGrade(int gradeId, GradeInput input) =>
       _mutate(() => _repo.updateGrade(gradeId, input));
@@ -483,7 +527,11 @@ final attendanceListProvider = Provider.autoDispose<List<IndexedStudent>>((ref) 
   return [
     for (var i = 0; i < students.length; i++)
       if (students[i].name.toLowerCase().contains(query) &&
-          (filter == 'all' || students[i].status.code == filter))
+          (filter == 'all' ||
+              (filter == 'unrecorded'
+                  ? !students[i].isAttendanceRecorded
+                  : students[i].isAttendanceRecorded &&
+                      students[i].status.code == filter)))
         (index: i, student: students[i]),
   ];
 });

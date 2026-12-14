@@ -7,6 +7,7 @@ import '../core/formatters.dart';
 import '../core/network/api_client.dart';
 import '../features/admin/data/admin_models.dart';
 import '../features/admin/data/cms_models.dart';
+import '../features/admin/data/lesson_schedule_models.dart';
 
 typedef Credentials = ({String email, String password});
 
@@ -65,7 +66,11 @@ abstract interface class AdminRepository {
 
   Future<void> changeMyPassword({required String oldPassword, required String newPassword});
 
-  Future<void> saveSettings({required String academicYear, required String lateLimit});
+  Future<void> saveSettings({
+    required String academicYear,
+    required String lateLimit,
+    String startTime = '',
+  });
 
   // Kelola Website (CMS)
 
@@ -117,6 +122,16 @@ abstract interface class AdminRepository {
 
   /// Mengunggah gambar dan mengembalikan alamat relatifnya (`/media/<nama>`).
   Future<String> uploadMedia({required String filename, required Uint8List bytes});
+
+  // Jadwal Pelajaran
+
+  Future<List<LessonSchedule>> fetchLessonSchedules(String classCode, {int? day});
+
+  Future<LessonSchedule> createLessonSchedule(LessonSchedule schedule);
+
+  Future<LessonSchedule> updateLessonSchedule(int id, LessonSchedule schedule);
+
+  Future<void> deleteLessonSchedule(int id);
 }
 
 abstract final class CmsPaths {
@@ -222,6 +237,7 @@ class ApiAdminRepository implements AdminRepository {
       ]..sort((a, b) => b.time.compareTo(a.time)),
       academicYear: settings['tahun_ajaran'] as String? ?? '',
       lateLimit: settings['batas_jam_terlambat'] as String? ?? '',
+      startTime: settings['jam_mulai_absen'] as String? ?? '',
       activePeriod: settings['periode_aktif'] as String?,
     );
   }
@@ -343,12 +359,17 @@ class ApiAdminRepository implements AdminRepository {
   }
 
   @override
-  Future<void> saveSettings({required String academicYear, required String lateLimit}) async {
+  Future<void> saveSettings({
+    required String academicYear,
+    required String lateLimit,
+    String startTime = '',
+  }) async {
     await _api.put(
       AdminPaths.settings,
       body: {
         'tahun_ajaran': academicYear,
         'batas_jam_terlambat': lateLimit.isEmpty ? null : lateLimit,
+        'jam_mulai_absen': startTime.isEmpty ? null : startTime,
       },
     );
   }
@@ -481,6 +502,26 @@ class ApiAdminRepository implements AdminRepository {
       body: FormData.fromMap({'file': MultipartFile.fromBytes(bytes, filename: filename)}),
     );
     return json['url'] as String;
+  }
+
+  @override
+  Future<List<LessonSchedule>> fetchLessonSchedules(String classCode, {int? day}) async => [
+    for (final r in await _api.getList('/lesson-schedule/admin/classes/$classCode',
+        query: day == null ? null : {'hari': day}))
+      LessonSchedule.fromJson(r),
+  ];
+
+  @override
+  Future<LessonSchedule> createLessonSchedule(LessonSchedule schedule) async =>
+      LessonSchedule.fromJson(await _api.postObject('/lesson-schedule/admin', body: schedule.toJson()));
+
+  @override
+  Future<LessonSchedule> updateLessonSchedule(int id, LessonSchedule schedule) async =>
+      LessonSchedule.fromJson(await _api.putObject('/lesson-schedule/admin/$id', body: schedule.toJson()));
+
+  @override
+  Future<void> deleteLessonSchedule(int id) async {
+    await _api.delete('/lesson-schedule/admin/$id');
   }
 
   List<JsonMap> _asList(Object? data) => [for (final r in data as List<dynamic>) r as JsonMap];

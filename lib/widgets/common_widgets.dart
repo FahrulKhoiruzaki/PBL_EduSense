@@ -8,7 +8,8 @@ import 'avatar.dart';
 import 'custom_card.dart';
 import 'status_badge.dart';
 
-InlineSpan iconSpan(IconData icon, Color color, {double size = 12}) => WidgetSpan(
+InlineSpan iconSpan(IconData icon, Color color, {double size = 12}) =>
+    WidgetSpan(
       alignment: PlaceholderAlignment.middle,
       child: Icon(icon, size: size, color: color),
     );
@@ -34,16 +35,36 @@ class ScreenScaffold extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final hasBar = backBar || title != null;
+    final isGuruDark =
+        context.colors.primary == AppColors.guruMapelDark.primary;
     return Scaffold(
       body: SafeArea(
         bottom: false,
-        child: ListView(
-          padding: EdgeInsets.fromLTRB(16, hasBar && banner == null ? 8 : 16, 16, 24),
-          children: [
-            if (banner != null) InfoBanner(banner!),
-            if (hasBar) ScreenBar(title: title, icon: barIcon, tooltip: barTooltip),
-            ...children,
-          ],
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: isGuruDark
+                ? LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [context.colors.fo, context.colors.bg],
+                  )
+                : null,
+            color: isGuruDark ? null : context.colors.fo,
+          ),
+          child: ListView(
+            padding: EdgeInsets.fromLTRB(
+              16,
+              hasBar && banner == null ? 8 : 16,
+              16,
+              24,
+            ),
+            children: [
+              if (banner != null) InfoBanner(banner!),
+              if (hasBar)
+                ScreenBar(title: title, icon: barIcon, tooltip: barTooltip),
+              ...children,
+            ],
+          ),
         ),
       ),
     );
@@ -66,6 +87,7 @@ class ScreenBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colors;
     return Padding(
       padding: EdgeInsets.only(bottom: bottom),
       child: Transform.translate(
@@ -77,7 +99,21 @@ class ScreenBar extends StatelessWidget {
               icon: Icon(icon, size: 22),
               onPressed: () => Navigator.of(context).maybePop(),
             ),
-            if (title != null) Text(title!, style: context.styleBold),
+            if (title != null)
+              Expanded(
+                child: Text(
+                  title!,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: c.primary == AppColors.guruMapelDark.primary
+                      ? context.styleBold.copyWith(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                          color: c.ink,
+                        )
+                      : context.styleBold,
+                ),
+              ),
           ],
         ),
       ),
@@ -102,7 +138,11 @@ class Kick extends StatelessWidget {
 }
 
 class RowList extends StatelessWidget {
-  const RowList({super.key, required this.children, this.dividerBeforeFirst = false});
+  const RowList({
+    super.key,
+    required this.children,
+    this.dividerBeforeFirst = false,
+  });
 
   final List<Widget> children;
   final bool dividerBeforeFirst;
@@ -211,7 +251,12 @@ class NavRow extends StatelessWidget {
 }
 
 class DetailRow extends StatelessWidget {
-  const DetailRow({super.key, required this.label, required this.value, this.labelWidth});
+  const DetailRow({
+    super.key,
+    required this.label,
+    required this.value,
+    this.labelWidth,
+  });
 
   final String label;
   final String value;
@@ -254,6 +299,7 @@ class FilterChips extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
+    final isGuruDark = c.primary == AppColors.guruMapelDark.primary;
     return Padding(
       padding: const EdgeInsets.only(top: 8, bottom: 12),
       child: SingleChildScrollView(
@@ -262,8 +308,17 @@ class FilterChips extends StatelessWidget {
           children: [
             for (final (value, label) in options) ...[
               Material(
-                color: selected == value ? c.primary : c.mi,
-                borderRadius: BorderRadius.circular(99),
+                color: selected == value
+                    ? c.primary
+                    : (isGuruDark ? c.su : c.mi),
+                shape: isGuruDark
+                    ? RoundedRectangleBorder(
+                        side: BorderSide(
+                          color: selected == value ? c.primary : c.si,
+                        ),
+                        borderRadius: BorderRadius.circular(99),
+                      )
+                    : const StadiumBorder(),
                 clipBehavior: Clip.antiAlias,
                 child: InkWell(
                   onTap: () => onSelected(value),
@@ -317,7 +372,18 @@ class _SearchFieldState extends ConsumerState<SearchField> {
     return TextField(
       controller: _controller,
       style: context.styleBody,
-      decoration: InputDecoration(hintText: widget.hint),
+      decoration: InputDecoration(
+        hintText: widget.hint,
+        prefixIcon: context.colors.primary == AppColors.guruMapelDark.primary
+            ? const Icon(Icons.search)
+            : null,
+        border: context.colors.primary == AppColors.guruMapelDark.primary
+            ? OutlineInputBorder(
+                borderRadius: BorderRadius.circular(14),
+                borderSide: BorderSide(color: context.colors.si),
+              )
+            : null,
+      ),
       onChanged: (v) =>
           ref.read(searchQueryProvider(widget.scope).notifier).set(v),
     );
@@ -362,7 +428,11 @@ class EmptyState extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 28),
       child: Center(
-        child: Text(message, style: context.styleMuted, textAlign: TextAlign.center),
+        child: Text(
+          message,
+          style: context.styleMuted,
+          textAlign: TextAlign.center,
+        ),
       ),
     );
   }
@@ -388,7 +458,10 @@ class ProgressBar extends StatelessWidget {
               Positioned.fill(child: ColoredBox(color: c.mi)),
               FractionallySizedBox(
                 widthFactor: (percent / 100).clamp(0, 1),
-                child: ColoredBox(color: c.primary, child: const SizedBox.expand()),
+                child: ColoredBox(
+                  color: c.primary,
+                  child: const SizedBox.expand(),
+                ),
               ),
             ],
           ),
@@ -410,7 +483,11 @@ class DistributionBar extends StatelessWidget {
       Classification.mahir: ColoredBox(color: c.primary),
       Classification.cukup: ColoredBox(color: c.lavender),
       Classification.perlu: CustomPaint(
-        painter: StripePainter(base: c.amber.withAlpha(90), stripe: c.amber, period: 4),
+        painter: StripePainter(
+          base: c.amber.withAlpha(90),
+          stripe: c.amber,
+          period: 4,
+        ),
       ),
     };
     final segments = [
@@ -506,12 +583,20 @@ class Sparkline extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.colors;
     if (values.isEmpty) {
-      return AspectRatio(aspectRatio: 300 / height, child: const SizedBox.shrink());
+      return AspectRatio(
+        aspectRatio: 300 / height,
+        child: const SizedBox.shrink(),
+      );
     }
     return AspectRatio(
       aspectRatio: 300 / height,
       child: CustomPaint(
-        painter: _SparklinePainter(values: values, height: height, line: c.primary, base: c.si),
+        painter: _SparklinePainter(
+          values: values,
+          height: height,
+          line: c.primary,
+          base: c.si,
+        ),
       ),
     );
   }
@@ -568,11 +653,19 @@ class _SparklinePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_SparklinePainter old) =>
-      old.values != values || old.height != height || old.line != line || old.base != base;
+      old.values != values ||
+      old.height != height ||
+      old.line != line ||
+      old.base != base;
 }
 
 class TimelineEntry extends StatelessWidget {
-  const TimelineEntry({super.key, required this.date, required this.title, required this.description});
+  const TimelineEntry({
+    super.key,
+    required this.date,
+    required this.title,
+    required this.description,
+  });
 
   final String date;
   final String title;
@@ -617,7 +710,9 @@ class TwoColumnGrid extends StatelessWidget {
                 Expanded(child: children[i]),
                 SizedBox(width: spacing),
                 Expanded(
-                  child: i + 1 < children.length ? children[i + 1] : const SizedBox(),
+                  child: i + 1 < children.length
+                      ? children[i + 1]
+                      : const SizedBox(),
                 ),
               ],
             ),
@@ -704,32 +799,84 @@ class ClassPill extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final c = context.colors;
     final cls = ref.watch(selectedClassProvider);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Align(
-        alignment: Alignment.centerLeft,
-        child: Material(
-          color: c.su,
-          clipBehavior: Clip.antiAlias,
-          shape: StadiumBorder(side: BorderSide(color: c.si)),
-          child: InkWell(
-            onTap: () => showClassPicker(context),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 44),
-              child: Padding(
-                padding: const EdgeInsets.only(left: 18, right: 12),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      'Kelas $cls',
-                      style: context.styleBold.copyWith(fontWeight: FontWeight.w600),
-                    ),
-                    const SizedBox(width: 2),
-                    const Icon(Icons.keyboard_arrow_down, size: 20),
-                  ],
+    final info = ref.watch(classSummaryMapProvider)[cls];
+    if (c.primary != AppColors.guruMapelDark.primary) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: Material(
+            color: c.su,
+            clipBehavior: Clip.antiAlias,
+            shape: StadiumBorder(side: BorderSide(color: c.si)),
+            child: InkWell(
+              onTap: () => showClassPicker(context),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 44),
+                child: Padding(
+                  padding: const EdgeInsets.only(left: 18, right: 12),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        'Kelas $cls',
+                        style: context.styleBold.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(width: 2),
+                      const Icon(Icons.keyboard_arrow_down, size: 20),
+                    ],
+                  ),
                 ),
               ),
+            ),
+          ),
+        ),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Material(
+        color: c.su,
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(color: c.si),
+        ),
+        child: InkWell(
+          onTap: () => showClassPicker(context),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            child: Row(
+              children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: c.primarySoft,
+                    borderRadius: BorderRadius.circular(13),
+                  ),
+                  child: Icon(Icons.groups_rounded, color: c.accent, size: 21),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Kelas aktif', style: context.styleCaption),
+                      Text('Kelas $cls', style: context.styleBold),
+                    ],
+                  ),
+                ),
+                if (info != null)
+                  Text(
+                    '${info.studentCount} siswa',
+                    style: context.styleCaption,
+                  ),
+                const SizedBox(width: 4),
+                Icon(Icons.keyboard_arrow_down, color: c.st),
+              ],
             ),
           ),
         ),
@@ -744,7 +891,9 @@ void showClassPicker(BuildContext context) {
     useRootNavigator: true,
     isScrollControlled: true,
     barrierColor: const Color(0x8029272D),
-    constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.88),
+    constraints: BoxConstraints(
+      maxHeight: MediaQuery.sizeOf(context).height * 0.88,
+    ),
     builder: (_) => const _ClassPickerSheet(),
   );
 }

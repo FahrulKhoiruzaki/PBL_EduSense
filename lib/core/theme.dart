@@ -31,44 +31,64 @@ class AppColors extends ThemeExtension<AppColors> {
 
   /// Teks utama (Charcoal).
   final Color ink;
+
   /// Teks sekunder.
   final Color sl;
+
   /// Teks tersier / label sumbu.
   final Color st;
+
   /// Garis tepi.
   final Color si;
+
   /// Garis halus / latar netral komponen.
   final Color mi;
+
   /// Latar halaman (Warm Ivory).
   final Color fo;
+
   /// Permukaan kartu.
   final Color su;
+
   /// Latar terluar.
   final Color bg;
+
   /// Kesalahan.
   final Color danger;
+
   /// Identitas utama (Muted Plum): tombol utama, navigasi aktif, seri Literasi.
   final Color primary;
+
   /// Teks/ikon di atas [primary].
   final Color onPrimary;
+
   /// Latar lembut pilihan aktif.
   final Color primarySoft;
+
   /// Aksen sekunder (Dusty Rose).
   final Color accent;
+
   /// Penekanan informasi (Soft Amber).
   final Color amber;
+
   /// Aksen pendukung (Lavender).
   final Color lavender;
+
   /// Status berhasil/tuntas.
   final Color success;
+
   /// Status informasi.
   final Color info;
+
   /// Status perlu perhatian.
   final Color warning;
+
   /// Seri grafik Numerasi (Dusty Rose, kontras cukup untuk garis).
   final Color chartNumerasi;
+
   /// Seri grafik Kehadiran (Soft Amber, kontras cukup).
   final Color chartAttendance;
+
   /// Seri grafik mata pelajaran (Lavender, kontras cukup).
   final Color chartSubject;
 
@@ -118,6 +138,30 @@ class AppColors extends ThemeExtension<AppColors> {
     chartNumerasi: Color(0xFFD3A1AA),
     chartAttendance: Color(0xFFD9B07A),
     chartSubject: Color(0xFFC2B5CF),
+  );
+
+  static const guruMapelDark = AppColors(
+    ink: Color(0xFFF8F3FF),
+    sl: Color(0xFFC9B9D8),
+    st: Color(0xFF9A88AC),
+    si: Color(0xFF493454),
+    mi: Color(0xFF2C1D39),
+    fo: Color(0xFF12091B),
+    su: Color(0xFF1E1229),
+    bg: Color(0xFF0B0611),
+    danger: Color(0xFFFF527A),
+    primary: Color(0xFF9638F5),
+    onPrimary: Color(0xFFFFFFFF),
+    primarySoft: Color(0xFF3B1D54),
+    accent: Color(0xFFC66BFF),
+    amber: Color(0xFFFFA12F),
+    lavender: Color(0xFFB99AFF),
+    success: Color(0xFF20C997),
+    info: Color(0xFF6584FF),
+    warning: Color(0xFFFFB32C),
+    chartNumerasi: Color(0xFF6584FF),
+    chartAttendance: Color(0xFF20C997),
+    chartSubject: Color(0xFFC66BFF),
   );
 
   // Kartu "gelap" (hero, sidebar logo, login): plum tua yang sama di kedua mode.
@@ -222,13 +266,14 @@ extension AppThemeContext on BuildContext {
   TextStyle get styleCaption => _text.bodySmall!;
   TextStyle get styleKick => _text.labelLarge!;
   TextStyle get styleBadge => _text.labelMedium!;
-  TextStyle get styleError =>
-      _text.bodySmall!.copyWith(color: colors.danger);
+  TextStyle get styleError => _text.bodySmall!.copyWith(color: colors.danger);
 }
 
 abstract final class AppTheme {
   static ThemeData get light => _build(AppColors.light, Brightness.light);
   static ThemeData get dark => _build(AppColors.dark, Brightness.dark);
+  static ThemeData get guruMapelDark =>
+      _build(AppColors.guruMapelDark, Brightness.dark);
 
   static TextTheme _textTheme(AppColors c) {
     TextStyle inter(
@@ -250,12 +295,25 @@ abstract final class AppTheme {
     }
 
     return TextTheme(
-      displayMedium:
-          inter(36, FontWeight.w600, height: 40, letterSpacing: -1.08, tabular: true),
-      headlineLarge:
-          inter(32, FontWeight.w700, height: 38, letterSpacing: -0.96),
-      headlineMedium:
-          inter(28, FontWeight.w700, height: 34, letterSpacing: -0.84),
+      displayMedium: inter(
+        36,
+        FontWeight.w600,
+        height: 40,
+        letterSpacing: -1.08,
+        tabular: true,
+      ),
+      headlineLarge: inter(
+        32,
+        FontWeight.w700,
+        height: 38,
+        letterSpacing: -0.96,
+      ),
+      headlineMedium: inter(
+        28,
+        FontWeight.w700,
+        height: 34,
+        letterSpacing: -0.84,
+      ),
       headlineSmall: inter(22, FontWeight.w600, height: 26, tabular: true),
       titleLarge: inter(18, FontWeight.w600, height: 24, letterSpacing: -0.18),
       titleMedium: inter(14, FontWeight.w700, height: 20),
@@ -310,7 +368,10 @@ abstract final class AppTheme {
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: c.su,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 12,
+          vertical: 12,
+        ),
         hintStyle: TextStyle(color: c.st),
         border: border(c.si),
         enabledBorder: border(c.si),
@@ -322,10 +383,14 @@ abstract final class AppTheme {
         backgroundColor: c.su,
         selectedItemColor: c.primary,
         unselectedItemColor: c.st,
-        selectedLabelStyle:
-            GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.w700),
-        unselectedLabelStyle:
-            GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.w500),
+        selectedLabelStyle: GoogleFonts.inter(
+          fontSize: 12,
+          fontWeight: FontWeight.w700,
+        ),
+        unselectedLabelStyle: GoogleFonts.inter(
+          fontSize: 12,
+          fontWeight: FontWeight.w500,
+        ),
         type: BottomNavigationBarType.fixed,
         showUnselectedLabels: true,
         elevation: 0,
@@ -350,24 +415,44 @@ abstract final class AppTheme {
         selectionHandleColor: c.primary,
       ),
       checkboxTheme: CheckboxThemeData(
-        fillColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? c.primary : null),
+        fillColor: WidgetStateProperty.resolveWith(
+          (s) => s.contains(WidgetState.selected) ? c.primary : null,
+        ),
         checkColor: WidgetStatePropertyAll(c.onPrimary),
       ),
       switchTheme: SwitchThemeData(
-        thumbColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? c.onPrimary : null),
-        trackColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? c.primary : null),
+        thumbColor: WidgetStateProperty.resolveWith(
+          (s) => s.contains(WidgetState.selected) ? c.onPrimary : null,
+        ),
+        trackColor: WidgetStateProperty.resolveWith(
+          (s) => s.contains(WidgetState.selected) ? c.primary : null,
+        ),
       ),
       radioTheme: RadioThemeData(
-        fillColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? c.primary : c.st),
+        fillColor: WidgetStateProperty.resolveWith(
+          (s) => s.contains(WidgetState.selected) ? c.primary : c.st,
+        ),
       ),
-      progressIndicatorTheme: ProgressIndicatorThemeData(color: c.primary, linearTrackColor: c.mi),
-      textButtonTheme: TextButtonThemeData(style: TextButton.styleFrom(foregroundColor: c.primary)),
+      progressIndicatorTheme: ProgressIndicatorThemeData(
+        color: c.primary,
+        linearTrackColor: c.mi,
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(foregroundColor: c.primary),
+      ),
       tooltipTheme: TooltipThemeData(
-        decoration: BoxDecoration(color: c.ink, borderRadius: BorderRadius.circular(6)),
+        decoration: BoxDecoration(
+          color: c.ink,
+          borderRadius: BorderRadius.circular(6),
+        ),
         textStyle: GoogleFonts.inter(fontSize: 12, color: c.su),
       ),
       dataTableTheme: DataTableThemeData(
-        headingTextStyle: GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.w600, color: c.sl),
+        headingTextStyle: GoogleFonts.inter(
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+          color: c.sl,
+        ),
         dividerThickness: 1,
       ),
       chipTheme: ChipThemeData(

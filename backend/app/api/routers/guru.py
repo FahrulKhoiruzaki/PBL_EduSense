@@ -1,11 +1,15 @@
+import io
 from datetime import date, datetime
 from decimal import Decimal
+from typing import Literal
 
-from fastapi import APIRouter, Depends, Query, Response
+from fastapi import APIRouter, Depends, File, Form, Query, Response, UploadFile
+from fastapi.responses import StreamingResponse
+from openpyxl import Workbook, load_workbook
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_guru, get_now
+from app.api.deps import get_current_guru, get_now, get_settings_dep
 from app.api.guru_access import (
     accessible_classes,
     get_class,
@@ -17,19 +21,19 @@ from app.api.guru_access import (
     taught_subject_ids,
 )
 from app.api.routers.notifications import notification_router
+from app.core.config import Settings
 from app.core.database import get_db
 from app.core.errors import AppError, not_found
-from app.models import Guru, KomponenPenilaian, MataPelajaran, Nilai, PeriodeAkademik, Siswa
-from app.models.base import UserRole
-from app.schemas.guru import (
-    AbsensiManualIn,
-    AktivitasOut,
-    FinishOut,
-    KelasDetailOut,
-    KelasRingkasOut,
-    NilaiCreatedOut,
-    NilaiIn,
+from app.models import (
+    Absensi,
+    Guru,
+    KomponenPenilaian,
+    MataPelajaran,
+    Nilai,
+    PeriodeAkademik,
+    Siswa,
 )
+from app.models.base import MetodeInput, UserRole
 from app.schemas.academic import (
     KlasifikasiRingkasanOut,
     MapelKelasOut,
@@ -39,8 +43,28 @@ from app.schemas.academic import (
     RekapOut,
     RiwayatKelasOut,
 )
+from app.schemas.guru import (
+    AbsensiManualIn,
+    AktivitasOut,
+    FinishOut,
+    KelasDetailOut,
+    KelasRingkasOut,
+    NilaiBatchIn,
+    NilaiCreatedOut,
+    NilaiIn,
+)
 from app.schemas.parent import RiwayatItemOut
-from app.services import grading_service, guru_service, notification_service, parent_service, periods
+from app.services import (
+    attendance_service,
+    grading_service,
+    guru_service,
+    notification_service,
+    parent_service,
+    periods,
+    scan_eval,
+    scan_log_service,
+)
+from app.services.stats import STATUS_LABEL
 
 router = APIRouter(prefix="/guru", tags=["guru"])
 router.include_router(notification_router(UserRole.GURU))
@@ -81,6 +105,7 @@ def set_attendance(
     kelas = get_class(db, kode)
     require_mapel(db, guru, kelas)
     siswa = get_student(db, kelas, siswa_id)
+    attendance_service.ensure_attendance_open(db, now)
     guru_service.set_manual_attendance(
         db, siswa=siswa, guru=guru, status=body.status, catatan=body.catatan, now=now
     )
@@ -161,6 +186,306 @@ def create_grade(
     notification_service.notify_parent_of_grade(db, siswa, komponen.mapel.nama, nilai.id)
     db.commit()
     return NilaiCreatedOut(id=nilai.id)
+
+
+@router.post("/classes/{kode}/grades/batch", response_model=list[NilaiCreatedOut], status_code=201)
+def create_grades_batch(
+    kode: str,
+    body: NilaiBatchIn,
+    guru: Guru = Depends(get_current_guru),
+    db: Session = Depends(get_db),
+) -> list[NilaiCreatedOut]:
+    kelas = get_class(db, kode)
+    require_mapel(db, guru, kelas)
+    komponen = _component_for_grade(db, guru, kelas, body.komponen_id, body.tanggal)
+
+    siswa_by_id = {s.id: s for s in kelas.siswa}
+    created: list[tuple[Nilai, Siswa]] = []
+    for item in body.nilai:
+        siswa = siswa_by_id.get(item.siswa_id)
+        if siswa is None:
+            continue
+        nilai = Nilai(siswa_id=siswa.id, dicatat_oleh=guru.id)
+        nilai_obj = NilaiIn(
+            siswa_id=siswa.id,
+            komponen_id=komponen.id,
+            jenis_ujian=body.jenis_ujian,
+            nilai=item.nilai,
+            tanggal=body.tanggal,
+            catatan_guru=body.catatan_guru,
+        )
+        _apply_grade(nilai, nilai_obj, komponen)
+        db.add(nilai)
+        created.append((nilai, siswa))
+
+    if not created:
+        raise AppError(422, "Tidak ada nilai yang dapat disimpan.",
+                       errors={"nilai": "Pastikan siswa terdaftar di kelas ini."})
+
+    db.flush()
+    mapel_nama = komponen.mapel.nama
+    affected: list[tuple[int | None, int]] = []
+    for nilai, siswa in created:
+        db.refresh(nilai)
+        affected.append((nilai.periode_id, siswa.id))
+    grading_service.recompute_for_grades(db, affected)
+    db.commit()
+
+    for nilai, siswa in created:
+        notification_service.notify_parent_of_grade(db, siswa, mapel_nama, nilai.id)
+
+    return [NilaiCreatedOut(id=nilai.id) for nilai, _ in created]
+
+
+def _parse_excel_grades(file: UploadFile) -> list[tuple[str | None, str | None, int | None, str | None]]:
+    data = file.file.read()
+    wb = load_workbook(io.BytesIO(data), data_only=True)
+    ws = wb.active
+    rows: list[tuple[str | None, str | None, int | None, str | None]] = []
+    for row in ws.iter_rows(min_row=2, values_only=True):
+        if not row or all(v is None for v in row):
+            continue
+        nis = str(row[0]).strip() if len(row) > 0 and row[0] is not None else None
+        nama = str(row[1]).strip() if len(row) > 1 and row[1] is not None else None
+        nilai_raw = row[2] if len(row) > 2 else None
+        nilai: int | None = None
+        if nilai_raw is not None:
+            try:
+                nilai = int(round(float(nilai_raw)))
+            except (TypeError, ValueError):
+                nilai = None
+        keterangan = str(row[3]).strip() if len(row) > 3 and row[3] is not None else None
+        rows.append((nis, nama, nilai, keterangan))
+    return rows
+
+
+@router.post("/classes/{kode}/grades/import-excel", response_model=list[NilaiCreatedOut], status_code=201)
+def import_grades_excel(
+    kode: str,
+    file: UploadFile = File(...),
+    komponen_id: int = Form(...),
+    tanggal: date = Form(...),
+    jenis_ujian: str | None = Form(default=None),
+    catatan_guru: str | None = Form(default=None),
+    guru: Guru = Depends(get_current_guru),
+    db: Session = Depends(get_db),
+) -> list[NilaiCreatedOut]:
+    kelas = get_class(db, kode)
+    require_mapel(db, guru, kelas)
+    komponen = _component_for_grade(db, guru, kelas, komponen_id, tanggal)
+
+    siswa_by_nis = {s.nis: s for s in kelas.siswa if s.nis}
+    siswa_by_nama = {s.nama.lower(): s for s in kelas.siswa}
+
+    parsed = _parse_excel_grades(file)
+    if not parsed:
+        raise AppError(422, "File Excel kosong atau format tidak dikenal.",
+                       errors={"file": "Tidak ada data valid. Pastikan ada header NIS, Nama, Nilai."})
+
+    created: list[tuple[Nilai, Siswa]] = []
+    for nis, nama, nilai, keterangan in parsed:
+        siswa = None
+        if nis:
+            siswa = siswa_by_nis.get(nis)
+        if siswa is None and nama:
+            siswa = siswa_by_nama.get(nama.lower())
+        if siswa is None:
+            continue
+        if nilai is None or not (0 <= nilai <= 100):
+            continue
+
+        nilai_obj = Nilai(siswa_id=siswa.id, dicatat_oleh=guru.id)
+        _apply_grade(
+            nilai_obj,
+            NilaiIn(
+                siswa_id=siswa.id,
+                komponen_id=komponen.id,
+                jenis_ujian=jenis_ujian,
+                nilai=nilai,
+                tanggal=tanggal,
+                catatan_guru=(catatan_guru or "") + (" " + keterangan if keterangan else ""),
+            ),
+            komponen,
+        )
+        db.add(nilai_obj)
+        created.append((nilai_obj, siswa))
+
+    if not created:
+        raise AppError(422, "Tidak ada siswa yang cocok dengan data Excel.",
+                       errors={"file": "Pastikan NIS atau Nama siswa sesuai dengan kelas ini."})
+
+    db.flush()
+    mapel_nama = komponen.mapel.nama
+    affected: list[tuple[int | None, int]] = []
+    for nilai, siswa in created:
+        db.refresh(nilai)
+        affected.append((nilai.periode_id, siswa.id))
+    grading_service.recompute_for_grades(db, affected)
+    db.commit()
+
+    for nilai, siswa in created:
+        notification_service.notify_parent_of_grade(db, siswa, mapel_nama, nilai.id)
+
+    return [NilaiCreatedOut(id=nilai.id) for nilai, _ in created]
+
+
+@router.get("/classes/{kode}/grades/template-excel")
+def download_grade_template(
+    kode: str,
+    guru: Guru = Depends(get_current_guru),
+    db: Session = Depends(get_db),
+):
+    """Mengunduh template Excel nilai kelas. Sheet berisi NIS dan Nama siswa; kolom Nilai dan
+    Keterangan dibiarkan kosong untuk diisi guru."""
+    kelas = get_class(db, kode)
+    require_mapel(db, guru, kelas)
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Template Nilai"
+    ws.append(["NIS", "Nama", "Nilai", "Keterangan"])
+
+    for siswa in sorted(kelas.siswa, key=lambda s: s.nama):
+        ws.append([siswa.nis or "", siswa.nama, None, None])
+
+    buffer = io.BytesIO()
+    wb.save(buffer)
+    buffer.seek(0)
+
+    filename = f"template_nilai_{kode}.xlsx"
+    return StreamingResponse(
+        buffer,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f"attachment; filename={filename}"},
+    )
+
+
+RECAP_FILENAME = {
+    "absensi": "rekap_absensi",
+    "akurasi": "rekap_akurasi",
+    "lengkap": "rekap_lengkap",
+}
+
+
+def _recap_sheet(wb: Workbook, title: str):
+    """Lembar pertama memakai sheet aktif bawaan, lembar berikutnya ditambahkan."""
+    active = wb.active
+    if len(wb.worksheets) == 1 and active.max_row == 1 and active.max_column == 1:
+        active.title = title
+        return active
+    return wb.create_sheet(title)
+
+
+def _attendance_rows(db: Session, kelas, day: date) -> dict:
+    ids = [s.id for s in kelas.siswa]
+    if not ids:
+        return {}
+    return {
+        siswa_id: (status, waktu, metode, catatan)
+        for siswa_id, status, waktu, metode, catatan in db.execute(
+            select(
+                Absensi.siswa_id,
+                Absensi.status,
+                Absensi.waktu,
+                Absensi.metode_input,
+                Absensi.catatan,
+            ).where(Absensi.siswa_id.in_(ids), Absensi.tanggal == day)
+        )
+    }
+
+
+def _write_attendance_sheet(ws, kelas, rows: dict) -> None:
+    ws.append(["NIS", "Nama", "Status", "Waktu", "Metode", "Catatan"])
+    for siswa in sorted(kelas.siswa, key=lambda s: s.nama):
+        status, waktu, metode, catatan = rows.get(siswa.id, (None, None, None, None))
+        ws.append(
+            [
+                siswa.nis or "",
+                siswa.nama,
+                STATUS_LABEL[status] if status else "Belum diabsen",
+                f"{waktu:%H:%M}" if waktu else "",
+                "Wajah" if metode is MetodeInput.FACE_RECOGNITION else "Manual" if metode else "",
+                catatan or "",
+            ]
+        )
+
+
+def _write_scan_log_sheet(ws, entries: list[dict[str, str]]) -> None:
+    """Satu baris per percobaan pindai, termasuk yang gagal dan yang belum berlabel."""
+    ws.append(["Tanggal", "Waktu", "Hasil", "Nama", "Skor", "Sumber", "Label Uji"])
+    for row in entries:
+        stamp = row.get("waktu", "").strip()
+        date_text = time_text = ""
+        if stamp:
+            try:
+                parsed = datetime.fromisoformat(stamp)
+            except ValueError:
+                date_text = stamp
+            else:
+                date_text = parsed.date().isoformat()
+                time_text = f"{parsed:%H:%M:%S}"
+
+        skor_text = row.get("skor", "").strip()
+        try:
+            skor: float | str | None = float(skor_text) if skor_text else None
+        except ValueError:
+            skor = skor_text
+
+        ws.append(
+            [
+                date_text,
+                time_text,
+                row.get("hasil", "").strip(),
+                row.get("nama", "").strip(),
+                skor,
+                row.get("sumber", "").strip(),
+                row.get("uji", "").strip(),
+            ]
+        )
+
+
+@router.get("/classes/{kode}/attendance/recap-excel")
+def download_attendance_recap(
+    kode: str,
+    tanggal: date | None = Query(default=None),
+    bagian: Literal["absensi", "akurasi", "lengkap"] = Query(default="absensi"),
+    guru: Guru = Depends(get_current_guru),
+    db: Session = Depends(get_db),
+    now: datetime = Depends(get_now),
+    settings: Settings = Depends(get_settings_dep),
+):
+    """Mengunduh rekap absensi kelas dalam format Excel.
+
+    `bagian` menentukan isi berkas: `absensi` (bawaan, satu tanggal), `akurasi` (log semua
+    pemindaian kelas ini), atau `lengkap` (keduanya). Lembar akurasi hanya memuat baris log
+    mentah; metrik TP/TN/FP/FN dihitung terpisah lewat `scripts/scan_metrics.py`. Semua siswa
+    kelas ikut tercantum agar guru bisa melihat yang belum diabsen. Tanpa parameter
+    `tanggal`, rekap memakai tanggal hari ini menurut zona waktu sekolah.
+    """
+    kelas = get_class(db, kode)
+    require_read(db, guru, kelas)
+    day = tanggal or now.date()
+
+    wb = Workbook()
+    if bagian in {"absensi", "lengkap"}:
+        ws = _recap_sheet(wb, "Rekap Absensi")
+        _write_attendance_sheet(ws, kelas, _attendance_rows(db, kelas, day))
+
+    if bagian in {"akurasi", "lengkap"}:
+        path = scan_log_service.log_path(settings)
+        entries = scan_eval.rows_for_class(scan_eval.read_log(path), kode)
+        _write_scan_log_sheet(_recap_sheet(wb, "Log Pemindaian"), entries)
+
+    buffer = io.BytesIO()
+    wb.save(buffer)
+    buffer.seek(0)
+
+    filename = f"{RECAP_FILENAME[bagian]}_{kode}_{day.isoformat()}.xlsx"
+    return StreamingResponse(
+        buffer,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f"attachment; filename={filename}"},
+    )
 
 
 def _grade_for_update(db: Session, guru: Guru, grade_id: int):

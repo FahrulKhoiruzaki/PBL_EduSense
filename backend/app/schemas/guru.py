@@ -89,6 +89,19 @@ class NilaiCreatedOut(BaseModel):
     id: int
 
 
+class NilaiBatchItemIn(BaseModel):
+    siswa_id: int
+    nilai: float = Field(ge=0, le=100)
+
+
+class NilaiBatchIn(BaseModel):
+    komponen_id: int
+    jenis_ujian: str | None = Field(default=None, max_length=100)
+    tanggal: date
+    catatan_guru: str | None = Field(default=None, max_length=1000)
+    nilai: list[NilaiBatchItemIn]
+
+
 class NotifikasiOut(BaseModel):
     id: int
     judul: str

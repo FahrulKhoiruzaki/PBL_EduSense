@@ -47,9 +47,6 @@ app.*.map.json
 # Widget Preview related
 .widget_preview/
 
-# Folder kerja Fanani (jangan di-push)
-/Fanani/
-
 # Data pribadi siswa & artefak lokal (jangan di-push)
 # Workbook rekap nilai memuat nama asli + nilai siswa (data pribadi anak),
 # dipakai sebagai sumber impor oleh backend/scripts/import_rekap_nilai.py.

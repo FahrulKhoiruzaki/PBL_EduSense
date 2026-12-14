@@ -31,10 +31,17 @@ class _RecordingAuthRepository extends FakeAuthRepository {
   }
 
   @override
-  Future<AuthSession> login({required String email, required String password}) {
+  Future<AuthSession> login({
+    required String email,
+    required String password,
+    bool remember = true,
+  }) {
     loginCalls++;
-    return super.login(email: email, password: password);
+    lastRemember = remember;
+    return super.login(email: email, password: password, remember: remember);
   }
+
+  bool? lastRemember;
 }
 
 class _FakeWebAuthRepository implements WebAuthRepository {
@@ -216,6 +223,51 @@ void main() {
     expect(find.text('Login Wali Kelas'), findsOneWidget);
     expect(find.text('Masuk sebagai Guru Mapel'), findsNothing);
   });
+
+  testWidgets(
+    'centang "Ingat saya" menentukan apakah sesi disimpan ke perangkat',
+    (tester) async {
+      final auth = _RecordingAuthRepository();
+      await _boot(tester, auth: auth);
+
+      Future<void> login() async {
+        final fields = find.byType(TextField);
+        await tester.enterText(fields.at(0), 'pak.andi@contoh.id');
+        await tester.enterText(fields.at(1), 'Guru12345');
+        await tester.tap(find.widgetWithText(CustomButton, 'Masuk'));
+        await tester.pumpAndSettle();
+      }
+
+      // Bawaan: "Ingat saya" aktif -> sesi disimpan ke perangkat.
+      await tester.tap(find.text('Guru Mapel'));
+      await tester.pumpAndSettle();
+      await login();
+      expect(find.byType(MainLayout), findsOneWidget);
+      expect(auth.lastRemember, isTrue);
+    },
+  );
+
+  testWidgets(
+    'melepas centang "Ingat saya" membuat sesi hanya tersimpan di memori',
+    (tester) async {
+      final auth = _RecordingAuthRepository();
+      await _boot(tester, auth: auth);
+
+      await tester.tap(find.text('Guru Mapel'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(Checkbox));
+      await tester.pumpAndSettle();
+      final fields = find.byType(TextField);
+      await tester.enterText(fields.at(0), 'pak.andi@contoh.id');
+      await tester.enterText(fields.at(1), 'Guru12345');
+      await tester.tap(find.widgetWithText(CustomButton, 'Masuk'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(MainLayout), findsOneWidget);
+      expect(auth.lastRemember, isFalse);
+      expect(errors, isEmpty);
+    },
+  );
 
   testWidgets(
     'teacher login reaches dashboard and logout returns to selector',

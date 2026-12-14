@@ -128,7 +128,7 @@ def _clean_database(database_url: str) -> None:
         ]
         conn.execute(f"TRUNCATE {', '.join(tables)} RESTART IDENTITY CASCADE")
         conn.execute(
-            "UPDATE pengaturan_sekolah SET batas_jam_terlambat = NULL, tahun_ajaran = '2026/2027'"
+            "UPDATE pengaturan_sekolah SET batas_jam_terlambat = NULL, jam_mulai_absen = NULL, tahun_ajaran = '2026/2027'"
         )
         conn.execute(
             "UPDATE profil_sekolah SET nama = DEFAULT, kota = DEFAULT, npsn = NULL, alamat = NULL,"
@@ -143,7 +143,9 @@ def settings(database_url: str, tmp_path: Path) -> Settings:
         database_url=database_url,
         secret_key="x" * 48,
         environment="test",
+        face_embedder="mock",
         face_match_threshold=0.8,
+        face_min_margin=0.0,
         face_max_photos_per_student=3,
         max_upload_bytes=64 * 1024,
         media_dir=str(tmp_path / "media"),

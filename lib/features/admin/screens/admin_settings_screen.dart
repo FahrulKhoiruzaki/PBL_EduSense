@@ -26,6 +26,7 @@ class AdminSettingsScreen extends ConsumerStatefulWidget {
 class _AdminSettingsScreenState extends ConsumerState<AdminSettingsScreen> {
   late String _year = ref.read(adminDatasetProvider).academicYear;
   late final _lateLimit = TextEditingController(text: ref.read(adminDatasetProvider).lateLimit);
+  late final _startTime = TextEditingController(text: ref.read(adminDatasetProvider).startTime);
   final _oldPassword = TextEditingController();
   final _newPassword = TextEditingController();
   final _repeatPassword = TextEditingController();
@@ -39,6 +40,7 @@ class _AdminSettingsScreenState extends ConsumerState<AdminSettingsScreen> {
   @override
   void dispose() {
     _lateLimit.dispose();
+    _startTime.dispose();
     _oldPassword.dispose();
     _newPassword.dispose();
     _repeatPassword.dispose();
@@ -50,7 +52,11 @@ class _AdminSettingsScreenState extends ConsumerState<AdminSettingsScreen> {
     final done = await guardAdmin(() async {
       await ref
           .read(adminDataProvider.notifier)
-          .saveSettings(academicYear: _year, lateLimit: _lateLimit.text.trim());
+          .saveSettings(
+            academicYear: _year,
+            lateLimit: _lateLimit.text.trim(),
+            startTime: _startTime.text.trim(),
+          );
       return true;
     });
     if (!mounted) return;
@@ -126,10 +132,11 @@ class _AdminSettingsScreenState extends ConsumerState<AdminSettingsScreen> {
   @override
   Widget build(BuildContext context) {
     ref.listen(
-      adminDatasetProvider.select((d) => (d.academicYear, d.lateLimit)),
+      adminDatasetProvider.select((d) => (d.academicYear, d.lateLimit, d.startTime)),
       (_, next) => setState(() {
         _year = next.$1;
         _lateLimit.text = next.$2;
+        _startTime.text = next.$3;
       }),
     );
     final years = academicYearOptions(_year);
@@ -160,6 +167,11 @@ class _AdminSettingsScreenState extends ConsumerState<AdminSettingsScreen> {
                   itemLabel: (v) => v,
                   onChanged: (v) => _year = v,
                 ),
+              LabeledField(
+                label: 'Jam mulai absen',
+                controller: _startTime,
+                hint: 'Contoh: 06:30 (kosongkan = tanpa batas)',
+              ),
               LabeledField(
                 label: 'Batas jam terlambat',
                 controller: _lateLimit,

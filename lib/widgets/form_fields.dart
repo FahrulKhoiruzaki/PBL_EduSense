@@ -106,6 +106,7 @@ class LabeledDropdown<T> extends StatelessWidget {
       children: [
         FieldLabel(label),
         DropdownButtonFormField<T>(
+          key: ValueKey(value),
           initialValue: value,
           isExpanded: true,
           style: context.styleBody,

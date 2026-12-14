@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
+import 'core/network/api_client.dart';
+import 'core/network/token_storage.dart';
 import 'core/theme.dart';
+import 'models/app_models.dart';
 import 'providers/app_providers.dart';
 import 'features/admin/screens/admin_main_layout.dart';
 import 'features/guru/screens/login_screen.dart';
@@ -12,8 +16,20 @@ import 'features/web_auth/screens/web_change_password_screen.dart';
 import 'features/web_auth/data/web_auth_models.dart';
 import 'widgets/app_overlays.dart';
 
-void main() {
-  runApp(const ProviderScope(child: AplikasiGuruApp()));
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  // Dimuat sebelum runApp: token "Ingat saya" langsung tersedia saat sesi
+  // dipulihkan, tanpa menunggu platform channel di tengah build pertama.
+  final prefs = await SharedPreferences.getInstance();
+  runApp(
+    ProviderScope(
+      overrides: [
+        tokenStorageProvider.overrideWithValue(PrefsTokenStorage(prefs)),
+        lastEmailStorageProvider.overrideWithValue(PrefsLastEmailStorage(prefs)),
+      ],
+      child: const AplikasiGuruApp(),
+    ),
+  );
 }
 
 class AplikasiGuruApp extends ConsumerWidget {
@@ -26,9 +42,13 @@ class AplikasiGuruApp extends ConsumerWidget {
     // pemilihan role, login, dan aplikasi guru — tetap dibatasi 430px agar
     // konsisten dengan target ponsel.
     final webSession = ref.watch(webSessionProvider);
+    final teacherSession = ref.watch(sessionProvider);
     final adminFullBleed =
         webSession.status == WebAuthStatus.signedIn &&
         webSession.role == WebRole.admin;
+    final guruMapelDark =
+        teacherSession.status == AuthStatus.signedIn &&
+        teacherSession.role == TeacherRole.guruMapel;
 
     return MaterialApp(
       title: 'Aplikasi Guru · SDN 02 Pakunden',
@@ -38,7 +58,7 @@ class AplikasiGuruApp extends ConsumerWidget {
       darkTheme: AppTheme.dark,
       themeMode: ThemeMode.system,
       builder: (context, child) => ColoredBox(
-        color: context.colors.bg,
+        color: guruMapelDark ? AppColors.guruMapelDark.bg : context.colors.bg,
         child: adminFullBleed
             ? child
             : Center(

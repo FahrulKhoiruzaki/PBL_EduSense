@@ -16,7 +16,9 @@ class CameraPermissionDenied extends CameraUnavailable {
 }
 
 abstract interface class FaceCamera {
-  Future<void> initialize();
+  CameraLensDirection get lensDirection;
+
+  Future<void> initialize({CameraLensDirection preferred});
 
   Widget buildPreview(BuildContext context);
 
@@ -28,8 +30,14 @@ abstract interface class FaceCamera {
 class DeviceFaceCamera implements FaceCamera {
   CameraController? _controller;
 
+  CameraLensDirection _lensDirection = CameraLensDirection.front;
+
   @override
-  Future<void> initialize() async {
+  CameraLensDirection get lensDirection => _lensDirection;
+
+  @override
+  Future<void> initialize({CameraLensDirection preferred = CameraLensDirection.front}) async {
+    _lensDirection = preferred;
     final List<CameraDescription> cameras;
     try {
       cameras = await availableCameras();
@@ -39,7 +47,7 @@ class DeviceFaceCamera implements FaceCamera {
     if (cameras.isEmpty) throw const CameraUnavailable();
 
     final description = cameras.firstWhere(
-      (c) => c.lensDirection == CameraLensDirection.front,
+      (c) => c.lensDirection == preferred,
       orElse: () => cameras.first,
     );
     final controller = CameraController(

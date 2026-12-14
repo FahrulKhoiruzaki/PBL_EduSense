@@ -1,4 +1,6 @@
+import csv
 from datetime import date, datetime, time
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -78,6 +80,8 @@ def test_enrolled_face_is_recorded_present_with_the_face_method(client, db, auth
         "kelas": "5A",
         "waktu": "07:41:05",
         "status": "H",
+        "nis": None,
+        "Kecocokan": 1.0,
     }
     (row,) = attendance_rows(db)
     assert row.siswa_id == school["ahmad"].id
@@ -95,6 +99,9 @@ def test_scanning_the_same_student_twice_reports_a_duplicate_and_keeps_one_row(c
 
     assert second["hasil"] == "duplikat" and second["kode"] == "FaceDuplicate"
     assert second["nama"] == "Ahmad Rizky" and second["waktu"] == "07:41:05"
+    # Kecocokan tetap dikirim walau siswa sudah tercatat, agar layar absensi
+    # menampilkan angka kemiripan, bukan tanda "—".
+    assert second["Kecocokan"] is not None
     assert len(attendance_rows(db)) == 1
 
 
@@ -134,6 +141,26 @@ def test_arrival_after_the_school_limit_is_recorded_as_late(client, db, auth, sc
 
     assert body["hasil"] == "cocok" and body["status"] == "T"
     assert attendance_rows(db)[0].status is StatusAbsensi.TERLAMBAT
+
+
+def test_scan_before_the_start_time_is_refused_and_records_nothing(client, db, auth, school):
+    enroll(client, auth, school, school["ahmad"], image(1))
+    db.execute(update(PengaturanSekolah).values(jam_mulai_absen=time(8, 0)))
+    db.commit()
+
+    response = scan(client, auth, image(1))
+
+    assert response.status_code == 409
+    assert "08:00" in response.json()["message"]
+    assert attendance_rows(db) == []
+
+
+def test_scan_at_or_after_the_start_time_is_accepted(client, db, auth, school):
+    enroll(client, auth, school, school["ahmad"], image(1))
+    db.execute(update(PengaturanSekolah).values(jam_mulai_absen=time(7, 41)))
+    db.commit()
+
+    assert scan(client, auth, image(1)).json()["hasil"] == "cocok"
 
 
 def test_arrival_before_the_limit_is_present_on_time(client, db, auth, school):
@@ -308,3 +335,230 @@ def test_the_unique_constraint_blocks_concurrent_double_recording(db, school):
 
     assert isinstance(first, Recorded) and isinstance(second, AlreadyPresent)
     assert len(attendance_rows(db)) == 1
+
+
+# --- Embedding dari HP (model TFLite): foto tidak dikirim --------------------------------------
+import json  # noqa: E402
+import math  # noqa: E402
+import random  # noqa: E402
+
+from app.services.ml_service import FACENET_MODEL_VERSION  # noqa: E402
+
+
+def device_vector(seed: int, dim: int = 512) -> list[float]:
+    rng = random.Random(seed)
+    v = [rng.gauss(0, 1) for _ in range(dim)]
+    n = math.sqrt(sum(x * x for x in v))
+    return [x / n for x in v]
+
+
+def device_form(vector, version: str | None = FACENET_MODEL_VERSION) -> dict:
+    # Multipart tanpa berkas, persis seperti FormData Dio di aplikasi.
+    form = {"embedding": (None, json.dumps(vector))}
+    if version is not None:
+        form["model_version"] = (None, version)
+    return form
+
+
+def enroll_device(client, auth, siswa, vector, version=FACENET_MODEL_VERSION, kode="5A"):
+    return client.post(
+        f"{API}/{kode}/students/{siswa.id}/face",
+        files=device_form(vector, version),
+        headers=auth("rina@contoh.id"),
+    )
+
+
+def scan_device(client, auth, vector, version=FACENET_MODEL_VERSION, guru="andi@contoh.id", kode="5A"):
+    return client.post(
+        f"{API}/{kode}/attendance/face", files=device_form(vector, version), headers=auth(guru)
+    )
+
+
+def test_device_embedding_enrolls_and_scans_without_any_photo(client, db, auth, school):
+    vector = device_vector(1)
+    response = enroll_device(client, auth, school["ahmad"], vector)
+    assert response.status_code == 201
+    assert response.json()["model_version"] == FACENET_MODEL_VERSION
+
+    db.expire_all()
+    stored = db.scalars(select(WajahSiswa)).one()
+    assert stored.model_version == FACENET_MODEL_VERSION
+    assert len(stored.embedding) == 512
+
+    scanned = scan_device(client, auth, vector)
+    assert scanned.status_code == 200
+    body = scanned.json()
+    assert body["hasil"] == "cocok"
+    assert body["siswa_id"] == school["ahmad"].id
+    assert [r.metode_input for r in attendance_rows(db)] == [MetodeInput.FACE_RECOGNITION]
+
+
+def test_device_embedding_of_a_stranger_is_not_recognized(client, db, auth, school):
+    enroll_device(client, auth, school["ahmad"], device_vector(1))
+    body = scan_device(client, auth, device_vector(2)).json()
+    assert body["hasil"] == "tidak_dikenali"
+    assert attendance_rows(db) == []
+
+
+def test_scan_hints_reenrollment_when_faces_are_stored_with_another_model_version(
+    client, db, auth, school
+):
+    # Wajah didaftarkan lewat jalur foto (mock-v0), lalu dipindai lewat embedding HP
+    # (facenet): tidak akan pernah cocok, tetapi pesan harus menjelaskan alasannya.
+    enroll(client, auth, school, school["ahmad"], image(1))
+
+    body = scan_device(client, auth, device_vector(2)).json()
+
+    assert body["hasil"] == "tidak_dikenali"
+    assert "versi model lama" in body["pesan"]
+    assert attendance_rows(db) == []
+
+
+def test_device_embedding_with_the_wrong_model_version_is_rejected(client, db, auth, school):
+    for version in ("mock-v0", "facenet-vggface2-512-v2", ""):
+        response = enroll_device(client, auth, school["ahmad"], device_vector(1), version=version)
+        assert response.status_code == 422, version
+        assert "model_version" in response.json()["errors"]
+    missing = enroll_device(client, auth, school["ahmad"], device_vector(1), version=None)
+    assert missing.status_code == 422
+    assert db.scalars(select(WajahSiswa)).all() == []
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        pytest.param(device_vector(1, dim=128), id="dimensi-salah"),
+        pytest.param([0.0] * 512, id="semua-nol"),
+        pytest.param([x * 5 for x in device_vector(1)], id="belum-dinormalisasi"),
+        pytest.param([True] * 512, id="bool"),
+        pytest.param(["a"] * 512, id="bukan-angka"),
+    ],
+)
+def test_malformed_device_embedding_is_rejected_and_nothing_is_stored(
+    client, db, auth, school, bad
+):
+    response = enroll_device(client, auth, school["ahmad"], bad)
+    assert response.status_code == 422
+    assert "embedding" in response.json()["errors"]
+    assert db.scalars(select(WajahSiswa)).all() == []
+    assert scan_device(client, auth, bad).status_code == 422
+
+
+def test_non_finite_device_embedding_is_rejected(client, db, auth, school):
+    raw = "[" + ",".join(["NaN"] * 512) + "]"
+    response = client.post(
+        f"{API}/5A/students/{school['ahmad'].id}/face",
+        files={"embedding": (None, raw), "model_version": (None, FACENET_MODEL_VERSION)},
+        headers=auth("rina@contoh.id"),
+    )
+    assert response.status_code == 422
+    assert db.scalars(select(WajahSiswa)).all() == []
+
+
+def test_request_with_neither_photo_nor_embedding_is_rejected(client, auth, school):
+    response = client.post(
+        f"{API}/5A/attendance/face", files={"model_version": (None, "x")}, headers=auth("andi@contoh.id")
+    )
+    assert response.status_code == 422
+
+
+def test_same_face_cannot_be_enrolled_for_two_students_via_device_embedding(client, db, auth, school):
+    vector = device_vector(1)
+    assert enroll_device(client, auth, school["ahmad"], vector).status_code == 201
+    other = enroll_device(client, auth, school["siti"], vector)
+    assert other.status_code == 409
+    assert other.json()["kode"] == "FaceAlreadyEnrolled"
+
+
+def test_photo_upload_path_still_works_alongside_device_embeddings(client, db, auth, school):
+    assert enroll(client, auth, school, school["ahmad"], image(1)).status_code == 201
+    assert scan(client, auth, image(1)).json()["hasil"] == "cocok"
+
+
+# --- Log pemindaian untuk uji akurasi lapangan -------------------------------------------------
+from app.services.scan_log_service import LOG_FILENAME  # noqa: E402
+
+
+def read_scan_log(settings) -> list[dict[str, str]]:
+    path = Path(settings.media_dir) / LOG_FILENAME
+    if not path.exists():
+        return []
+    with path.open(newline="", encoding="utf-8") as file:
+        return list(csv.DictReader(file))
+
+
+def scan_labeled(client, auth, data, uji, guru="andi@contoh.id", kode="5A"):
+    return client.post(
+        f"{API}/{kode}/attendance/face",
+        files=upload(data),
+        data={"uji": uji},
+        headers=auth(guru),
+    )
+
+
+def test_a_successful_scan_writes_one_log_row_for_the_pilot(client, auth, school, settings):
+    enroll(client, auth, school, school["ahmad"], image(1))
+
+    scan(client, auth, image(1))
+
+    (row,) = read_scan_log(settings)
+    assert row["waktu"] == "2026-10-08T07:41:05+07:00"
+    assert (row["hasil"], row["nama"], row["kelas"]) == ("cocok", "Ahmad Rizky", "5A")
+    assert (row["skor"], row["sumber"]) == ("1.0000", "foto")
+    assert row["uji"] == ""
+
+
+def test_an_unrecognised_scan_is_logged_without_a_name_or_score(client, auth, school, settings):
+    scan(client, auth, image(99))
+
+    (row,) = read_scan_log(settings)
+    assert row["hasil"] == "tidak_dikenali"
+    assert row["nama"] == "" and row["skor"] == ""
+
+
+def test_a_rejected_scan_logs_the_best_similarity_for_threshold_calibration(
+    client, auth, school, settings
+):
+    enroll(client, auth, school, school["ahmad"], image(1))
+
+    body = scan_labeled(client, auth, image(99), "impostor").json()
+
+    (row,) = read_scan_log(settings)
+    assert row["hasil"] == "tidak_dikenali"
+    # Skor mentah ikut dicatat walau ditolak, tetapi tidak dikirim ke aplikasi.
+    assert row["skor"] != ""
+    assert body["Kecocokan"] is None
+
+
+def test_the_uji_label_from_the_tester_is_persisted(client, auth, school, settings):
+    enroll(client, auth, school, school["ahmad"], image(1))
+
+    scan_labeled(client, auth, image(1), "Ahmad Rizky")
+    scan_labeled(client, auth, image(99), "impostor")
+
+    first, second = read_scan_log(settings)
+    assert (first["hasil"], first["uji"]) == ("cocok", "Ahmad Rizky")
+    assert (second["hasil"], second["uji"]) == ("tidak_dikenali", "impostor")
+
+
+def test_a_device_embedding_scan_is_logged_with_its_source(client, auth, school, settings):
+    vector = device_vector(1)
+    enroll_device(client, auth, school["ahmad"], vector)
+
+    scan_device(client, auth, vector)
+
+    (row,) = read_scan_log(settings)
+    assert (row["hasil"], row["sumber"], row["nama"]) == ("cocok", "embedding", "Ahmad Rizky")
+
+
+def test_a_log_write_failure_never_breaks_attendance(client, auth, school, settings, tmp_path):
+    enroll(client, auth, school, school["ahmad"], image(1))
+    # media_dir menunjuk berkas, bukan folder: penulisan log gagal.
+    blocker = tmp_path / "bukan-folder"
+    blocker.write_text("x")
+    settings.media_dir = str(blocker)
+
+    response = scan(client, auth, image(1))
+
+    assert response.status_code == 200
+    assert response.json()["hasil"] == "cocok"

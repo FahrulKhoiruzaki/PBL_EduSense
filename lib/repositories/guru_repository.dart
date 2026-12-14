@@ -1,11 +1,16 @@
-import 'dart:typed_data';
+import 'dart:convert';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/formatters.dart';
+import '../core/ml/face_embedder.dart';
+import '../core/ml/face_embedder_provider.dart';
 import '../core/network/api_client.dart';
+import '../core/network/api_exception.dart';
 import '../features/orang_tua/data/parent_models.dart' show HistoryItem;
+import '../features/admin/data/lesson_schedule_models.dart';
 import '../models/academic_models.dart';
 import '../models/app_models.dart';
 import 'parent_repository.dart' show historyItemFromJson;
@@ -32,6 +37,56 @@ class GradeInput {
   final String note;
 }
 
+class BatchGradeItem {
+  const BatchGradeItem({required this.studentId, required this.value});
+
+  final int studentId;
+  final int value;
+}
+
+class BatchGradeInput {
+  const BatchGradeInput({
+    required this.componentId,
+    required this.assessment,
+    required this.date,
+    required this.note,
+    required this.items,
+  });
+
+  final int componentId;
+  final String assessment;
+  final DateTime date;
+  final String note;
+  final List<BatchGradeItem> items;
+}
+
+/// Jumlah foto wajah yang sudah terdaftar untuk satu siswa dan batas maksimumnya.
+class FaceEnrollment {
+  const FaceEnrollment({required this.photoCount, required this.maxPhotos});
+
+  final int photoCount;
+  final int maxPhotos;
+
+  bool get isFull => photoCount >= maxPhotos;
+}
+
+/// Isi berkas rekap Excel yang diminta ke server.
+enum AttendanceRecapPart {
+  /// Status kehadiran satu tanggal.
+  absensi('absensi'),
+
+  /// Log pemindaian seluruh sesi uji kelas ini (tanpa ringkasan metrik).
+  akurasi('akurasi'),
+
+  /// Kedua bagian di atas dalam satu berkas (kehadiran lebih dulu).
+  lengkap('lengkap');
+
+  const AttendanceRecapPart(this.wire);
+
+  /// Nilai parameter `bagian` pada endpoint rekap.
+  final String wire;
+}
+
 abstract interface class GuruRepository {
   Future<List<ClassInfo>> fetchClassSummaries();
 
@@ -40,11 +95,21 @@ abstract interface class GuruRepository {
 
   Future<List<AcademicPeriod>> fetchPeriods();
 
-  Future<List<ClassSubject>> fetchClassSubjects(String classCode, {int? periodId});
+  Future<List<ClassSubject>> fetchClassSubjects(
+    String classCode, {
+    int? periodId,
+  });
 
-  Future<SubjectRecap> fetchRecap(String classCode, {required int subjectId, int? periodId});
+  Future<SubjectRecap> fetchRecap(
+    String classCode, {
+    required int subjectId,
+    int? periodId,
+  });
 
-  Future<ClassificationSummary> fetchClassification(String classCode, {int? periodId});
+  Future<ClassificationSummary> fetchClassification(
+    String classCode, {
+    int? periodId,
+  });
 
   /// Rekap semua siswa x mapel yang boleh dilihat guru ini (wali: semua mapel; guru mapel:
   /// mapel yang ditugaskan). Dibatasi oleh backend.
@@ -55,10 +120,17 @@ abstract interface class GuruRepository {
 
   /// Rapor satu siswa (wali: semua mapel; guru mapel: mapel yang diampu). Dibatasi backend.
   /// Riwayat guru mapel dimulai sejak guru pertama kali mencatat nilai siswa itu (server-side).
-  Future<StudentReport> fetchStudentReport(String classCode, int studentId, {int? periodId});
+  Future<StudentReport> fetchStudentReport(
+    String classCode,
+    int studentId, {
+    int? periodId,
+  });
 
   /// Riwayat nilai, kehadiran, dan klasifikasi siswa (terbaru dulu).
-  Future<List<HistoryItem>> fetchStudentHistory(String classCode, int studentId);
+  Future<List<HistoryItem>> fetchStudentHistory(
+    String classCode,
+    int studentId,
+  );
 
   Future<void> setAttendance({
     required String classCode,
@@ -72,13 +144,57 @@ abstract interface class GuruRepository {
     required Uint8List image,
   });
 
+  /// Hanya wali kelas. Mendaftarkan satu foto wajah; mengembalikan jumlah foto terbaru.
+  Future<FaceEnrollment> enrollFace({
+    required String classCode,
+    required int studentId,
+    required Uint8List image,
+  });
+
+  Future<FaceEnrollment> fetchFaceEnrollment({
+    required String classCode,
+    required int studentId,
+  });
+
+  /// Menghapus seluruh wajah terdaftar siswa ini (untuk mendaftar ulang).
+  Future<void> resetFace({required String classCode, required int studentId});
+
   Future<void> finishAttendance(String classCode);
 
   Future<void> createGrade(String classCode, GradeInput input);
 
+  Future<void> createGradesBatch(String classCode, BatchGradeInput input);
+
+  Future<int> importGradesExcel(
+    String classCode, {
+    required int componentId,
+    required DateTime date,
+    required String assessment,
+    required String note,
+    required Uint8List fileBytes,
+    required String filename,
+  });
+
+  Future<Uint8List> downloadGradeTemplate(String classCode);
+
+  /// Rekap absensi kelas untuk [date] (null = hari ini) dalam berkas Excel.
+  ///
+  /// [part] memilih isi berkas: kehadiran satu tanggal, log pemindaian seluruh sesi uji,
+  /// atau keduanya dalam satu berkas.
+  Future<Uint8List> downloadAttendanceRecap(
+    String classCode, {
+    DateTime? date,
+    AttendanceRecapPart part = AttendanceRecapPart.absensi,
+  });
+
   Future<void> updateGrade(int gradeId, GradeInput input);
 
   Future<void> deleteGrade(int gradeId);
+
+  Future<List<LessonSchedule>> fetchLessonSchedules(
+    String classCode, {
+    int? day,
+  });
 
   Future<List<AppNotification>> fetchNotifications();
 
@@ -95,8 +211,13 @@ abstract final class GuruPaths {
   static String attendance(String code, int studentId) =>
       '/guru/classes/$code/attendance/$studentId';
   static String faceScan(String code) => '/guru/classes/$code/attendance/face';
-  static String finishAttendance(String code) => '/guru/classes/$code/attendance/finish';
+  static String studentFace(String code, int id) =>
+      '/guru/classes/$code/students/$id/face';
+  static String finishAttendance(String code) =>
+      '/guru/classes/$code/attendance/finish';
   static String createGrade(String code) => '/guru/classes/$code/grades';
+  static String createGradesBatch(String code) =>
+      '/guru/classes/$code/grades/batch';
   static String grade(int id) => '/guru/grades/$id';
   static const notifications = '/guru/notifications';
   static String notificationRead(int id) => '/guru/notifications/$id/read';
@@ -105,21 +226,32 @@ abstract final class GuruPaths {
   static const periods = '/guru/periods';
   static String subjects(String code) => '/guru/classes/$code/subjects';
   static String recap(String code) => '/guru/classes/$code/recap';
-  static String classification(String code) => '/guru/classes/$code/classification';
+  static String classification(String code) =>
+      '/guru/classes/$code/classification';
   static String classReport(String code) => '/guru/classes/$code/report';
-  static String classReportHistory(String code) => '${classReport(code)}/history';
-  static String studentReport(String code, int id) => '/guru/classes/$code/students/$id/report';
-  static String studentHistory(String code, int id) => '/guru/classes/$code/students/$id/history';
+  static String attendanceRecap(String code) =>
+      '/guru/classes/$code/attendance/recap-excel';
+  static String classReportHistory(String code) =>
+      '${classReport(code)}/history';
+  static String studentReport(String code, int id) =>
+      '/guru/classes/$code/students/$id/report';
+  static String studentHistory(String code, int id) =>
+      '/guru/classes/$code/students/$id/history';
 }
 
 Map<String, dynamic>? periodQuery(int? periodId) =>
     periodId == null ? null : {'periode_id': periodId};
 
 class ApiGuruRepository implements GuruRepository {
-  ApiGuruRepository(this._api, {DateTime Function()? clock}) : _clock = clock ?? DateTime.now;
+  ApiGuruRepository(this._api, {DateTime Function()? clock, this._faceEmbedder})
+    : _clock = clock ?? DateTime.now;
 
   final ApiClient _api;
   final DateTime Function() _clock;
+
+  /// Bila ada dan siap, wajah diproses di HP dan hanya embedding-nya yang dikirim (foto tidak
+  /// keluar dari perangkat). Bila tidak, foto dikirim ke server seperti sebelumnya.
+  final FaceEmbedder? _faceEmbedder;
 
   @override
   Future<List<ClassInfo>> fetchClassSummaries() async {
@@ -136,15 +268,25 @@ class ApiGuruRepository implements GuruRepository {
 
   @override
   Future<ClassData> fetchClassData(String classCode, {int? periodId}) async {
-    final json =
-        await _api.getObject(GuruPaths.classDetail(classCode), query: periodQuery(periodId));
+    final json = await _api.getObject(
+      GuruPaths.classDetail(classCode),
+      query: periodQuery(periodId),
+    );
     final trend = (json['tren'] as Map<String, dynamic>?) ?? const {};
-    List<int> series(String key) =>
-        [for (final v in (trend[key] as List<dynamic>? ?? const [])) (v as num).round()];
+    List<int> series(String key) => [
+      for (final v in (trend[key] as List<dynamic>? ?? const []))
+        (v as num).round(),
+    ];
 
     return ClassData(
-      students: [for (final s in json['siswa'] as List<dynamic>) _student(s as Map<String, dynamic>)],
-      grades: [for (final g in json['nilai'] as List<dynamic>) _grade(g as Map<String, dynamic>)],
+      students: [
+        for (final s in json['siswa'] as List<dynamic>)
+          _student(s as Map<String, dynamic>),
+      ],
+      grades: [
+        for (final g in json['nilai'] as List<dynamic>)
+          _grade(g as Map<String, dynamic>),
+      ],
       averageLiterasi: (json['rata_literasi'] as num?)?.round() ?? 0,
       averageNumerasi: (json['rata_numerasi'] as num?)?.round() ?? 0,
       literasiTrend: series('literasi'),
@@ -159,52 +301,84 @@ class ApiGuruRepository implements GuruRepository {
 
   @override
   Future<List<AcademicPeriod>> fetchPeriods() async => [
-        for (final r in await _api.getList(GuruPaths.periods)) AcademicPeriod.fromJson(r),
-      ];
+    for (final r in await _api.getList(GuruPaths.periods))
+      AcademicPeriod.fromJson(r),
+  ];
 
   @override
-  Future<List<ClassSubject>> fetchClassSubjects(String classCode, {int? periodId}) async => [
-        for (final r in await _api.getList(GuruPaths.subjects(classCode), query: periodQuery(periodId)))
-          ClassSubject.fromJson(r),
-      ];
+  Future<List<ClassSubject>> fetchClassSubjects(
+    String classCode, {
+    int? periodId,
+  }) async => [
+    for (final r in await _api.getList(
+      GuruPaths.subjects(classCode),
+      query: periodQuery(periodId),
+    ))
+      ClassSubject.fromJson(r),
+  ];
 
   @override
-  Future<SubjectRecap> fetchRecap(String classCode, {required int subjectId, int? periodId}) async =>
-      SubjectRecap.fromJson(await _api.getObject(
-        GuruPaths.recap(classCode),
-        query: {'mapel_id': subjectId, ...?periodQuery(periodId)},
-      ));
+  Future<SubjectRecap> fetchRecap(
+    String classCode, {
+    required int subjectId,
+    int? periodId,
+  }) async => SubjectRecap.fromJson(
+    await _api.getObject(
+      GuruPaths.recap(classCode),
+      query: {'mapel_id': subjectId, ...?periodQuery(periodId)},
+    ),
+  );
 
   @override
-  Future<ClassReport> fetchClassReport(String classCode, {int? periodId}) async =>
-      ClassReport.fromJson(await _api.getObject(
-        GuruPaths.classReport(classCode),
-        query: periodQuery(periodId),
-      ));
+  Future<ClassReport> fetchClassReport(
+    String classCode, {
+    int? periodId,
+  }) async => ClassReport.fromJson(
+    await _api.getObject(
+      GuruPaths.classReport(classCode),
+      query: periodQuery(periodId),
+    ),
+  );
 
   @override
   Future<ClassHistory> fetchClassReportHistory(String classCode) async =>
-      ClassHistory.fromJson(await _api.getObject(GuruPaths.classReportHistory(classCode)));
+      ClassHistory.fromJson(
+        await _api.getObject(GuruPaths.classReportHistory(classCode)),
+      );
 
   @override
-  Future<StudentReport> fetchStudentReport(String classCode, int studentId, {int? periodId}) async =>
-      StudentReport.fromJson(await _api.getObject(
-        GuruPaths.studentReport(classCode, studentId),
-        query: periodQuery(periodId),
-      ));
+  Future<StudentReport> fetchStudentReport(
+    String classCode,
+    int studentId, {
+    int? periodId,
+  }) async => StudentReport.fromJson(
+    await _api.getObject(
+      GuruPaths.studentReport(classCode, studentId),
+      query: periodQuery(periodId),
+    ),
+  );
 
   @override
-  Future<List<HistoryItem>> fetchStudentHistory(String classCode, int studentId) async => [
-        for (final r in await _api.getList(GuruPaths.studentHistory(classCode, studentId)))
-          historyItemFromJson(r),
-      ];
+  Future<List<HistoryItem>> fetchStudentHistory(
+    String classCode,
+    int studentId,
+  ) async => [
+    for (final r in await _api.getList(
+      GuruPaths.studentHistory(classCode, studentId),
+    ))
+      historyItemFromJson(r),
+  ];
 
   @override
-  Future<ClassificationSummary> fetchClassification(String classCode, {int? periodId}) async =>
-      ClassificationSummary.fromJson(await _api.getObject(
-        GuruPaths.classification(classCode),
-        query: periodQuery(periodId),
-      ));
+  Future<ClassificationSummary> fetchClassification(
+    String classCode, {
+    int? periodId,
+  }) async => ClassificationSummary.fromJson(
+    await _api.getObject(
+      GuruPaths.classification(classCode),
+      query: periodQuery(periodId),
+    ),
+  );
 
   @override
   Future<void> setAttendance({
@@ -224,25 +398,129 @@ class ApiGuruRepository implements GuruRepository {
     required String classCode,
     required Uint8List image,
   }) async {
+    final face = await _faceForm(image, filename: 'scan.jpg');
+    // Tidak ada wajah yang layak pada foto: sama artinya dengan "tidak dikenali" dari server.
+    if (face.form == null) return const FaceNotRecognized();
     final json = await _api.postObject(
       GuruPaths.faceScan(classCode),
-      body: FormData.fromMap({
-        'foto': MultipartFile.fromBytes(image, filename: 'scan.jpg'),
-      }),
+      body: face.form,
     );
     return switch (json['hasil']) {
       'cocok' => FaceMatched(
-          studentId: (json['siswa_id'] as num).toInt(),
-          studentName: json['nama'] as String,
-          time: _time(json['waktu']),
-        ),
+        studentId: (json['siswa_id'] as num).toInt(),
+        studentName: json['nama'] as String,
+        time: _time(json['waktu']),
+        studentNis: json['nis'] as String?,
+        accuracy: (json['Kecocokan'] as num?)?.toDouble(),
+      ),
       'duplikat' => FaceDuplicate(
-          studentName: json['nama'] as String,
-          time: _time(json['waktu']),
-        ),
+        studentId: (json['siswa_id'] as num?)?.toInt(),
+        studentName: json['nama'] as String,
+        time: _time(json['waktu']),
+        studentNis: json['nis'] as String?,
+        accuracy: (json['Kecocokan'] as num?)?.toDouble(),
+      ),
       'kelas_lain' => const FaceOtherClass(),
       _ => const FaceNotRecognized(),
     };
+  }
+
+  @override
+  Future<FaceEnrollment> enrollFace({
+    required String classCode,
+    required int studentId,
+    required Uint8List image,
+  }) async {
+    final face = await _faceForm(image, filename: 'wajah.jpg');
+    if (face.form == null) {
+      // Pesan dan status sama dengan penolakan server, sehingga layar pendaftaran
+      // memperlakukannya sama (mengulang pose yang sama).
+      throw ApiException(
+        type: ApiErrorType.validation,
+        statusCode: 422,
+        message:
+            face.reason ??
+            'Wajah tidak terdeteksi pada foto. Pastikan wajah terlihat jelas.',
+        fieldErrors: const {'foto': 'Wajah tidak terdeteksi.'},
+      );
+    }
+    final json = await _api.postObject(
+      GuruPaths.studentFace(classCode, studentId),
+      body: face.form,
+    );
+    final status = await fetchFaceEnrollment(
+      classCode: classCode,
+      studentId: studentId,
+    );
+    return FaceEnrollment(
+      photoCount: (json['jumlah_foto'] as num).toInt(),
+      maxPhotos: status.maxPhotos,
+    );
+  }
+
+  /// Isi permintaan untuk satu foto wajah: `embedding` bila model HP siap, jika tidak `foto`.
+  /// `form == null` berarti foto tidak berisi wajah yang layak (ditentukan di HP);
+  /// `reason` membawa pesan yang bisa ditampilkan ke pengguna.
+  Future<({FormData? form, String? reason})> _faceForm(
+    Uint8List image, {
+    required String filename,
+  }) async {
+    final embedder = _faceEmbedder;
+    if (embedder != null && await embedder.isAvailable()) {
+      FaceEmbedOutcome outcome;
+      try {
+        outcome = await embedder.embed(image);
+      } catch (e) {
+        // Model gagal di HP: kirim foto mentah agar server tetap dapat memproses.
+        debugPrint(
+          'Wajah: embedding gagal di HP ($e); foto dikirim ke server.',
+        );
+        return (
+          form: FormData.fromMap({
+            'foto': MultipartFile.fromBytes(image, filename: filename),
+          }),
+          reason: null,
+        );
+      }
+      return switch (outcome) {
+        FaceEmbedded(:final embedding) => (
+          form: FormData.fromMap({
+            'embedding': jsonEncode(embedding.vector),
+            'model_version': embedding.modelVersion,
+          }),
+          reason: null,
+        ),
+        FaceNotFound(:final message) => (form: null, reason: message),
+      };
+    }
+    return (
+      form: FormData.fromMap({
+        'foto': MultipartFile.fromBytes(image, filename: filename),
+      }),
+      reason: null,
+    );
+  }
+
+  @override
+  Future<FaceEnrollment> fetchFaceEnrollment({
+    required String classCode,
+    required int studentId,
+  }) async {
+    final json = await _api.getObject(
+      GuruPaths.studentFace(classCode, studentId),
+    );
+    return FaceEnrollment(
+      photoCount: (json['jumlah_foto'] as num).toInt(),
+      maxPhotos: (json['maksimum'] as num).toInt(),
+    );
+  }
+
+  @override
+  Future<void> resetFace({
+    required String classCode,
+    required int studentId,
+  }) async {
+    await _api.delete(GuruPaths.studentFace(classCode, studentId));
   }
 
   @override
@@ -256,6 +534,67 @@ class ApiGuruRepository implements GuruRepository {
   }
 
   @override
+  Future<void> createGradesBatch(
+    String classCode,
+    BatchGradeInput input,
+  ) async {
+    await _api.post(
+      GuruPaths.createGradesBatch(classCode),
+      body: {
+        'komponen_id': input.componentId,
+        'jenis_ujian': input.assessment,
+        'tanggal': isoDate(input.date),
+        'catatan_guru': input.note,
+        'nilai': [
+          for (final item in input.items)
+            {'siswa_id': item.studentId, 'nilai': item.value},
+        ],
+      },
+    );
+  }
+
+  @override
+  Future<int> importGradesExcel(
+    String classCode, {
+    required int componentId,
+    required DateTime date,
+    required String assessment,
+    required String note,
+    required Uint8List fileBytes,
+    required String filename,
+  }) async {
+    final form = FormData.fromMap({
+      'komponen_id': componentId,
+      'tanggal': isoDate(date),
+      'jenis_ujian': assessment,
+      'catatan_guru': note,
+      'file': MultipartFile.fromBytes(fileBytes, filename: filename),
+    });
+    final response = await _api.postObject(
+      '/guru/classes/$classCode/grades/import-excel',
+      body: form,
+    );
+    return (response as List<dynamic>).length;
+  }
+
+  @override
+  Future<Uint8List> downloadGradeTemplate(String classCode) async =>
+      _api.getBytes('/guru/classes/$classCode/grades/template-excel');
+
+  @override
+  Future<Uint8List> downloadAttendanceRecap(
+    String classCode, {
+    DateTime? date,
+    AttendanceRecapPart part = AttendanceRecapPart.absensi,
+  }) async => _api.getBytes(
+    GuruPaths.attendanceRecap(classCode),
+    query: {
+      'bagian': part.wire,
+      if (date != null) 'tanggal': isoDate(date),
+    },
+  );
+
+  @override
   Future<void> updateGrade(int gradeId, GradeInput input) async {
     await _api.put(GuruPaths.grade(gradeId), body: _gradeBody(input));
   }
@@ -266,11 +605,24 @@ class ApiGuruRepository implements GuruRepository {
   }
 
   @override
+  Future<List<LessonSchedule>> fetchLessonSchedules(
+    String classCode, {
+    int? day,
+  }) async => [
+    for (final r in await _api.getList(
+      '/lesson-schedule/classes/$classCode',
+      query: day == null ? null : {'hari': day},
+    ))
+      LessonSchedule.fromJson(r),
+  ];
+
+  @override
   Future<List<AppNotification>> fetchNotifications() async {
     final rows = await _api.getList(GuruPaths.notifications);
     return [
       for (final r in rows)
-        if (_target(r['target'] as String?, (r['target_id'] as num?)?.toInt()) case final target?)
+        if (_target(r['target'] as String?, (r['target_id'] as num?)?.toInt())
+            case final target?)
           AppNotification(
             id: (r['id'] as num).toInt(),
             title: r['judul'] as String,
@@ -299,34 +651,39 @@ class ApiGuruRepository implements GuruRepository {
     final now = _clock();
     return [
       for (final r in rows)
-        if (_target(r['target'] as String?, (r['target_id'] as num?)?.toInt()) case final target?)
+        if (_target(r['target'] as String?, (r['target_id'] as num?)?.toInt())
+            case final target?)
           ActivityItem(
             title: r['judul'] as String,
-            when: relativeTime(now, DateTime.parse(r['created_at'] as String).toLocal()),
+            when: relativeTime(
+              now,
+              DateTime.parse(r['created_at'] as String).toLocal(),
+            ),
             target: target,
           ),
     ];
   }
 
   Map<String, dynamic> _gradeBody(GradeInput input) => {
-        'siswa_id': input.studentId,
-        'komponen_id': input.componentId,
-        'jenis_ujian': input.assessment,
-        'nilai': input.value,
-        'tanggal': isoDate(input.date),
-        'catatan_guru': input.note,
-      };
+    'siswa_id': input.studentId,
+    'komponen_id': input.componentId,
+    'jenis_ujian': input.assessment,
+    'nilai': input.value,
+    'tanggal': isoDate(input.date),
+    'catatan_guru': input.note,
+  };
 
   Student _student(Map<String, dynamic> json) => Student(
-        id: (json['id'] as num).toInt(),
-        name: json['nama'] as String,
-        classification: classificationFromLabel(json['klasifikasi']),
-        status: _status(json['status'] as String?),
-        time: _time(json['waktu']),
-        literasi: (json['literasi'] as num?)?.round() ?? 0,
-        numerasi: (json['numerasi'] as num?)?.round() ?? 0,
-        declining: json['menurun'] as bool? ?? false,
-      );
+    id: (json['id'] as num).toInt(),
+    name: json['nama'] as String,
+    classification: classificationFromLabel(json['klasifikasi']),
+    status: _status(json['status'] as String?),
+    isAttendanceRecorded: json['status'] != null,
+    time: _time(json['waktu']),
+    literasi: (json['literasi'] as num?)?.round() ?? 0,
+    numerasi: (json['numerasi'] as num?)?.round() ?? 0,
+    declining: json['menurun'] as bool? ?? false,
+  );
 
   GradeEntry _grade(Map<String, dynamic> json) {
     final value = (json['nilai'] as num).round();
@@ -349,9 +706,9 @@ class ApiGuruRepository implements GuruRepository {
   }
 
   AttendanceStatus _status(String? code) => AttendanceStatus.values.firstWhere(
-        (s) => s.code == code,
-        orElse: () => AttendanceStatus.alpa,
-      );
+    (s) => s.code == code,
+    orElse: () => AttendanceStatus.alpa,
+  );
 
   String _time(Object? value) {
     final text = value as String?;
@@ -359,15 +716,18 @@ class ApiGuruRepository implements GuruRepository {
   }
 
   NavTarget? _target(String? name, int? id) => switch (name) {
-        'absensi' => const NavTarget(AppRoute.attendanceClass),
-        'nilai' when id != null => NavTarget(AppRoute.gradeDetail, arg: id),
-        'daftar_nilai' => const NavTarget(AppRoute.grades),
-        'perlu_perhatian' => NavTarget(AppRoute.needAttention, arg: id ?? 0),
-        'statistik' => const NavTarget(AppRoute.stats),
-        _ => null,
-      };
+    'absensi' => const NavTarget(AppRoute.attendanceClass),
+    'nilai' when id != null => NavTarget(AppRoute.gradeDetail, arg: id),
+    'daftar_nilai' => const NavTarget(AppRoute.grades),
+    'perlu_perhatian' => NavTarget(AppRoute.needAttention, arg: id ?? 0),
+    'statistik' => const NavTarget(AppRoute.stats),
+    _ => null,
+  };
 }
 
 final guruRepositoryProvider = Provider<GuruRepository>(
-  (ref) => ApiGuruRepository(ref.watch(apiClientProvider)),
+  (ref) => ApiGuruRepository(
+    ref.watch(apiClientProvider),
+    faceEmbedder: ref.watch(faceEmbedderProvider),
+  ),
 );

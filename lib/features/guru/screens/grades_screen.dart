@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../navigation/app_router.dart';
 import '../widgets/period_selector.dart';
+import 'batch_grades_screen.dart';
 import '../../../core/formatters.dart';
 import '../../../core/theme.dart';
 import '../../../models/academic_models.dart';
@@ -65,6 +66,15 @@ class GradesScreen extends ConsumerWidget {
                     label: '+ Tambah Nilai',
                     expanded: true,
                     onPressed: () => showGradeFormSheet(context),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: CustomButton(
+                    label: 'Massal',
+                    variant: ButtonVariant.outline,
+                    expanded: true,
+                    onPressed: () => pushPage(context, const BatchGradesScreen()),
                   ),
                 ),
                 const SizedBox(width: 8),

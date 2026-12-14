@@ -46,7 +46,10 @@ class StudentReportView extends StatelessWidget {
               label: 'Kehadiran',
               value: a.percent == null ? '—' : '${chartNumber(a.percent!)}%',
             ),
-            StatCard(label: 'Terlambat', value: a.total == 0 ? '—' : '${a.terlambat}x'),
+            StatCard(
+              label: 'Terlambat',
+              value: a.total == 0 ? '—' : '${a.terlambat}x',
+            ),
           ],
         ),
         Padding(
@@ -102,7 +105,8 @@ class StudentReportView extends StatelessWidget {
         ],
         ChartPanel(
           title: 'Kehadiran mingguan',
-          description: 'Persentase hari Hadir/Terlambat dari hari tercatat per minggu pada $where.',
+          description:
+              'Persentase hari Hadir/Terlambat dari hari tercatat per minggu pada $where.',
           points: weeklyChartPoints(r.trends.attendance),
           xTitle: 'Minggu (tanggal awal)',
           yTitle: 'Kehadiran (%)',
@@ -111,7 +115,11 @@ class StudentReportView extends StatelessWidget {
           tone: ChartTone.attendance,
           emptyMessage: 'Belum ada catatan absensi pada periode ini.',
         ),
-        _SubjectsCard(report: r, title: subjectsTitle, noSubjectsMessage: noSubjectsMessage),
+        _SubjectsCard(
+          report: r,
+          title: subjectsTitle,
+          noSubjectsMessage: noSubjectsMessage,
+        ),
         _HistoryCard(report: r),
       ],
     );
@@ -133,7 +141,8 @@ class StudentDevelopmentSection extends StatefulWidget {
   final StudentReport report;
 
   @override
-  State<StudentDevelopmentSection> createState() => _StudentDevelopmentSectionState();
+  State<StudentDevelopmentSection> createState() =>
+      _StudentDevelopmentSectionState();
 }
 
 class _StudentDevelopmentSectionState extends State<StudentDevelopmentSection> {
@@ -149,8 +158,7 @@ class _StudentDevelopmentSectionState extends State<StudentDevelopmentSection> {
     final subjects = {
       for (final h in history)
         for (final m in h.subjects) m.name,
-    }.toList()
-      ..sort();
+    }.toList()..sort();
     if (_subject != null && !subjects.contains(_subject)) _subject = null;
 
     return CustomCard(
@@ -167,8 +175,14 @@ class _StudentDevelopmentSectionState extends State<StudentDevelopmentSection> {
           const SizedBox(height: 8),
           SegmentedButton<StudentDevMode>(
             segments: const [
-              ButtonSegment(value: StudentDevMode.overall, label: Text('Semua semester')),
-              ButtonSegment(value: StudentDevMode.perMapel, label: Text('Per mapel')),
+              ButtonSegment(
+                value: StudentDevMode.overall,
+                label: Text('Semua semester'),
+              ),
+              ButtonSegment(
+                value: StudentDevMode.perMapel,
+                label: Text('Per mapel'),
+              ),
             ],
             selected: {_mode},
             onSelectionChanged: (s) => setState(() => _mode = s.first),
@@ -176,8 +190,10 @@ class _StudentDevelopmentSectionState extends State<StudentDevelopmentSection> {
           if (_mode == StudentDevMode.perMapel) ...[
             const SizedBox(height: 8),
             if (subjects.isEmpty)
-              Text('Belum ada mata pelajaran pada riwayat yang dapat Anda akses.',
-                  style: context.styleCaption)
+              Text(
+                'Belum ada mata pelajaran pada riwayat yang dapat Anda akses.',
+                style: context.styleCaption,
+              )
             else
               DropdownButtonFormField<String>(
                 initialValue: _subject ?? subjects.first,
@@ -201,7 +217,11 @@ class _StudentDevelopmentSectionState extends State<StudentDevelopmentSection> {
 }
 
 class _SubjectsCard extends StatelessWidget {
-  const _SubjectsCard({required this.report, required this.title, required this.noSubjectsMessage});
+  const _SubjectsCard({
+    required this.report,
+    required this.title,
+    required this.noSubjectsMessage,
+  });
 
   final StudentReport report;
   final String title;
@@ -217,7 +237,9 @@ class _SubjectsCard extends StatelessWidget {
         children: [
           Kick(title),
           if (r.period == null)
-            EmptyState(r.note ?? 'Periode akademik aktif belum ditetapkan admin.')
+            EmptyState(
+              r.note ?? 'Periode akademik aktif belum ditetapkan admin.',
+            )
           else if (r.subjects.isEmpty)
             EmptyState(noSubjectsMessage)
           else ...[
@@ -261,11 +283,15 @@ class _SubjectTile extends StatelessWidget {
       ),
       subtitle: Padding(
         padding: const EdgeInsets.only(top: 4),
-        child: Row(
+        child: Wrap(
+          spacing: 8,
+          runSpacing: 4,
           children: [
             GradeStatusBadge(m.status, filled: m.filled, required: m.required),
-            const SizedBox(width: 8),
-            Text('Nilai akhir: ${reportScore(m.finalScore)}', style: context.styleBody),
+            Text(
+              'Nilai akhir: ${reportScore(m.finalScore)}',
+              style: context.styleBody,
+            ),
           ],
         ),
       ),
@@ -278,7 +304,8 @@ class _SubjectTile extends StatelessWidget {
             DetailRow(
               label: [
                 k.component.name,
-                if (k.component.weight != null) 'bobot ${formatScore(k.component.weight)}',
+                if (k.component.weight != null)
+                  'bobot ${formatScore(k.component.weight)}',
                 if (k.component.category != null) k.component.category!.label,
                 if (!k.component.active) 'nonaktif',
               ].join(' · '),
@@ -325,19 +352,26 @@ class _HistoryCard extends StatelessWidget {
                 padding: const EdgeInsets.only(top: 8),
                 child: Row(
                   children: [
-                    Expanded(child: Text(h.period.label, style: context.styleBold)),
+                    Expanded(
+                      child: Text(h.period.label, style: context.styleBold),
+                    ),
                     StatusBadge.classification(h.classification),
                   ],
                 ),
               ),
               if (h.subjects.isEmpty)
-                Text('Tidak ada nilai mapel yang dapat ditampilkan.', style: context.styleCaption)
+                Text(
+                  'Tidak ada nilai mapel yang dapat ditampilkan.',
+                  style: context.styleCaption,
+                )
               else
                 for (final m in h.subjects)
                   DetailRow(
                     label: m.name,
                     labelWidth: 170,
-                    value: m.finalScore == null ? m.status.label : formatScore(m.finalScore),
+                    value: m.finalScore == null
+                        ? m.status.label
+                        : formatScore(m.finalScore),
                   ),
             ],
         ],

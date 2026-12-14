@@ -130,6 +130,7 @@ class AdminDataset {
     required this.log,
     required this.academicYear,
     required this.lateLimit,
+    this.startTime = '',
     this.activePeriod,
   });
 
@@ -150,6 +151,9 @@ class AdminDataset {
   final List<LogAktivitas> log;
   final String academicYear;
   final String lateLimit;
+
+  /// Jam mulai absen (HH:MM); kosong = tanpa batas.
+  final String startTime;
 
   /// Label periode akademik aktif; bila ada, tahun ajaran mengikuti periode ini.
   final String? activePeriod;
